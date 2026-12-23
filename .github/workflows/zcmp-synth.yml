@@ -49,7 +49,7 @@ jobs:
           path: |
             results/*.csv
             results/*.log
-            results/route.json
+            results/route-*.json
   report:
     if: always()
     needs: map
@@ -60,7 +60,10 @@ jobs:
           pattern: synth-*
       - run: |
           awk 'NR==1 || FNR>1' synth-*/synth.csv | tee synth.csv >> "$GITHUB_STEP_SUMMARY"
+          awk 'NR==1 || FNR>1' synth-*/seeds.csv > seeds.csv
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mapping
-          path: synth.csv
+          path: |
+            synth.csv
+            seeds.csv

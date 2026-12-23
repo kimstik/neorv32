@@ -46,9 +46,11 @@ ghdl synth "${flags[@]}" --out=verilog --no-formal "${generics[@]}" neorv32_cpu 
 log=$out/yosys.log
 yosys -p "$synth -top neorv32_cpu; check -assert" -o "$out/mapped.json" "$out/cpu.v" > "$log" 2>&1
 if [[ $target == ecp5 ]]; then
-  log=$out/nextpnr.log
-  nextpnr-ecp5 --85k --package CABGA381 --speed 6 --out-of-context --seed 1 --freq 50 --timing-allow-fail \
-    --json "$out/mapped.json" --report "$out/route.json" > "$log" 2>&1
+  for seed in 1 2 3 4 5; do
+    log=$out/nextpnr-$seed.log
+    nextpnr-ecp5 --85k --package CABGA381 --speed 6 --out-of-context --seed "$seed" --freq 50 --timing-allow-fail \
+      --json "$out/mapped.json" --report "$out/route-$seed.json" > "$log" 2>&1
+  done
 fi
 trap - ERR
 python3 "$(dirname "$0")/stats.py" "$out" "$revision" "$hw" "$target" | tee "$out/synth.csv"
