@@ -13,7 +13,7 @@ for suffix in "" _zcmp; do
     riscv-none-elf-size -A "$dir/main.elf" > "$stem.size"
     riscv-none-elf-objcopy -O binary "$dir/main.elf" "$stem.bin"
     riscv-none-elf-objdump -d "$dir/main.elf" > "$stem.asm"
-    awk -v rev="$(git -C "$rtl" rev-parse HEAD)" -v name="$app" -v opt="$opt" -v isa="$march" -v bytes="$(stat -c%s "$stem.bin")" '
+    awk -v rev="$(cat "$rtl/.git/lab-revision")" -v name="$app" -v opt="$opt" -v isa="$march" -v bytes="$(stat -c%s "$stem.bin")" '
       $1==".text" {text=$2} $1==".rodata" {ro=$2} $3~/^cm\./ {n[$3]++}
       END {OFS=","; print rev,name,opt,isa,text+0,ro+0,bytes,n["cm.push"]+0,n["cm.pop"]+0,n["cm.popret"]+0,n["cm.popretz"]+0,n["cm.mvsa01"]+0,n["cm.mva01s"]+0}' "$stem.size" "$stem.asm" >> "$out/size.csv"
   done

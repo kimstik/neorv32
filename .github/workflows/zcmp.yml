@@ -46,7 +46,7 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           mkdir results
-          git -C target rev-parse HEAD | tee results/revision
+          cat target/.git/lab-revision | tee results/revision
           riscv-none-elf-gcc --version | tee results/gcc
           case $MODE in
             Os|O3) bash research/examples.sh "$PWD/target" "$PWD/results" "-$MODE"; cat results/size.csv >> "$GITHUB_STEP_SUMMARY" ;;

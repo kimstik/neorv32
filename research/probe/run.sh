@@ -27,7 +27,11 @@ else
   echo 'No Zcmp generic: controls only'
   edits+=(-e '/RISCV_ISA_Zcmp =>/d')
 fi
-sed -e '' "${edits[@]}" "$(dirname "$0")/probe.vhd" > "$bench"
+suite=${3:-probe}
+if [[ $suite == boundary ]]; then
+  tests=(step_push step_pop step_popret step_popretz step_mvsa01 step_mva01s step_before step_fault cnt_push cnt_pop cnt_popret cnt_popretz cnt_mvsa01 cnt_mva01s cnt_dbl cnt_fault trig_mvsa01 trig_push trig_popret irq_push irq_popretz irq_fault)
+fi
+sed -e '' "${edits[@]}" "$(dirname "$0")/$suite.vhd" > "$bench"
 
 case ${SIM:-ghdl} in
   ghdl)

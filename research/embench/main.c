@@ -18,6 +18,10 @@ int main(void) {
   int result = benchmark();
   lab_stop();
   lab_word(result);
+#ifdef XGBOOST
+  // The upstream threshold truncates to zero at GSF=1. Check the exact number of correct predictions.
+  if (result != 126) return 1;
+#endif
   // Embench reserves -1 for an unverified workload.
   return verify_benchmark(result) != 1;
 }

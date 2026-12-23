@@ -10,6 +10,7 @@ mkdir -p "$out"
 rm -f "$out/synth.csv" "$out/neorv32-obj08.cf"
 revision=unversioned
 if [[ -e $rtl/.git ]]; then revision=$(git -C "$rtl" rev-parse HEAD); fi
+if [[ -f $rtl/.git/lab-revision ]]; then revision=$(cat "$rtl/.git/lab-revision"); fi
 
 # RV32IMC + base counters, default tuning. Elaborate the CPU itself: both bus
 # responses are unconstrained inputs and all requests remain top-level outputs.

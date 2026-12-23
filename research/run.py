@@ -11,10 +11,10 @@ from pathlib import Path
 name, test, hw, sw, opt, iws = sys.argv[1:]
 out = Path('results')
 out.mkdir(exist_ok=True)
-revision = subprocess.check_output(['git', '-C', 'target', 'rev-parse', 'HEAD'], text=True).strip()
+revision = Path("target/.git/lab-revision").read_text().strip()
 (out / 'revision').write_text(revision + '\n')
-if test == 'probe':
-    sys.exit(subprocess.call([shutil.which('bash'), 'research/probe/run.sh', 'target', out]))
+if test in ("probe", "boundary"):
+    sys.exit(subprocess.call([shutil.which('bash'), 'research/probe/run.sh', 'target', out, test]))
 
 vectors = test in ('vectors', 'packed')
 if test == 'grid':
@@ -22,7 +22,7 @@ if test == 'grid':
 elif test == 'micro':
     cases = itertools.product([test], range(4), range(4))
 else:
-    cases = [(test, 0, 0)]
+    cases = [(app, 0, 0) for app in test.split("+")]
 failed = False
 with (out / 'measure.csv').open('w', newline='') as stream:
     writer = csv.writer(stream, lineterminator='\n')
@@ -32,7 +32,7 @@ with (out / 'measure.csv').open('w', newline='') as stream:
         binary = (folder / 'firmware.bin').read_bytes()
         digest = hashlib.sha256(binary).hexdigest()
         log = out / f'{app}-{iw}-{dw}.log'
-        cmd = [shutil.which('bash'), 'research/memory/run.sh', 'target', 'lib', folder / 'firmware.hex', hw, str(iw), str(dw), '30000000']
+        cmd = [shutil.which('bash'), 'research/memory/run.sh', 'target', 'lib', folder / 'firmware.hex', hw, str(iw), str(dw), '150000000']
         with log.open('w') as f:
             rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)
         text = log.read_text(errors='replace')

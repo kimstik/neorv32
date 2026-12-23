@@ -18,6 +18,7 @@ for name, rev in revisions.items():
         if rev['zcmp']:
             add('vectors', 1)
             add('packed', 1)
+            add("boundary", 1)
     for hw, sw in ([(0, 0), (1, 0), (1, 1)] if rev['zcmp'] else [(0, 0)]):
         if profile == 'smoke':
             add('micro', hw, sw)
@@ -28,8 +29,8 @@ for name, rev in revisions.items():
                 for iws in range(4):
                     add('grid', hw, sw, opt, iws)
         elif profile in ('embench-Os', 'embench-O3'):
-            for test in programs:
-                add(test, hw, sw, profile.split('-')[1])
+            for n in range(0, len(programs), 2):
+                add("+".join(programs[n:n+2]), hw, sw, profile.split("-")[1])
 if not 0 < len(plans) <= 256:
     sys.exit(f'Invalid matrix size: {len(plans)}')
 print(json.dumps(plans, separators=(',', ':')))
