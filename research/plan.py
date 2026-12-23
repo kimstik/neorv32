@@ -14,7 +14,7 @@ for name, rev in revisions.items():
         plans.append(dict(id=name, sha=rev['sha'], test=test, hw=hw, sw=sw, opt=opt, iws=iws))
 
     if profile == 'smoke':
-        add('probe')
+        add('probe', int(rev['zcmp']))
         if rev['zcmp']:
             add('vectors', 1)
             add('packed', 1)

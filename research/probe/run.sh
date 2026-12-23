@@ -22,7 +22,7 @@ if grep -qi 'CPU_TRACE_EN' "$core/neorv32_cpu.vhd"; then
 fi
 tests=(step_nop count_nop count_sw fault_lw)
 if grep -qi 'RISCV_ISA_Zcmp[[:space:]]*:' "$core/neorv32_cpu.vhd"; then
-  tests+=(push step_push count_push count_push13 fault_push fault_popret)
+  tests+=(redirect_move push step_push count_push count_push13 fault_push fault_popret)
 else
   echo 'No Zcmp generic: controls only'
   edits+=(-e '/RISCV_ISA_Zcmp =>/d')

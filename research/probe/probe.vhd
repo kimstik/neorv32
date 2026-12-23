@@ -65,6 +65,14 @@ architecture tb of probe is
         when 144 => return read_sp;
         when others => return spin;
       end case;
+    elsif scenario = "redirect_move" then
+      case pc is
+        when 12 => return x"47854585"; -- li a1,1; li a5,1
+        when 16 => return x"aceae79d"; -- bnez a5,62; cm.mva01s s1,s2 (must be flushed)
+        when 60 => return x"15fd0001"; -- c.nop; addi a1,a1,-1
+        when 64 => return read_sp;
+        when others => return nops;
+      end case;
     elsif scenario = "push" then
       case pc is
         when 12 => return x"b8520001"; -- c.nop; cm.push {ra,s0},-16
@@ -201,12 +209,15 @@ begin
                 check(not is_x(fault_addr) and a2 = fault_addr, "mtval=0x" & to_hstring(a2) & " expected 0x" & to_hstring(fault_addr));
                 expect("ra", a4, 17);
                 check(traps = 1, "Expected one exception trace, got " & natural'image(traps));
+              elsif scenario = "redirect_move" then
+                expect("a1", a1, 0);
+                expect("target successor", trace.pc_rdata, 64);
               elsif scenario /= "push" then
                 -- Four setup instructions, two compressed (or three scalar), then csrr a0.
                 expect("HPM.CI", a0, sel_natural_f(scenario = "count_sw", 0, 2));
                 expect("minstret", a1, sel_natural_f(scenario = "count_sw", 8, 7));
               end if;
-              if scenario = "step_nop" or scenario = "count_nop" then
+              if scenario = "step_nop" or scenario = "count_nop" or scenario = "redirect_move" then
                 check(accesses = 0, "Unexpected data access");
                 expect("sp", trace.rd_wdata, 256);
               elsif faulting then
