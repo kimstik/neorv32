@@ -96,7 +96,7 @@ int cm_fetch_fault(void)
 
   neorv32_uart0_printf("\n--- Zcmp fetch-fault test ---\n");
 
-  if (neorv32_cpu_pmp_get_num_regions() == 0)
+  if (neorv32_cpu_pmp_num_regions() == 0)
   {
     neorv32_uart0_printf("PMP not available, skipping.\n");
     return 0;
@@ -113,7 +113,7 @@ int cm_fetch_fault(void)
 
   // locked (M-mode enforced) NAPOT 64-byte region: R+W, no eXecute
   uint32_t pmp_addr = (((uint32_t)&code_buf[0]) >> 2) | 0x7u; // NAPOT, 64 bytes
-  uint8_t pmp_cfg = (1 << PMPCFG_L) | (PMP_NAPOT << PMPCFG_A_LSB) | (1 << PMPCFG_W) | (1 << PMPCFG_R);
+  uint8_t pmp_cfg = (1 << PMPCFG_L) | (PMP_NAPOT << PMPCFG_A0) | (1 << PMPCFG_W) | (1 << PMPCFG_R);
   if (neorv32_cpu_pmp_configure_region(0, pmp_addr, pmp_cfg) != 0)
   {
     neorv32_uart0_printf("PMP region setup FAILED, skipping.\n");
