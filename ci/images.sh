@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Build one verified firmware per workload. The target supplies no build scripts.
 set -euo pipefail
-src=$1 out=$2 isa=$3
+src=$1 out=$2
+isa=rv32imc_zicsr_zifencei
+case $3 in
+  imc) ;;
+  zcmp) isa+=_zcmp ;;
+  *) echo "Unknown profile: $3" >&2; exit 1 ;;
+esac
 here=$(dirname "$0")
 build() { bash "$here/build.sh" "$@"; }
 build "$out/branch" rv32im_zicsr_zifencei -Os "$here/branch.S"

@@ -9,6 +9,7 @@ entity memory_tb is
   generic (
     IMAGE_HEX  : string := "image.hex";
     HW_ZCMP    : boolean := false;
+    MEASURE    : boolean := true;
     IWS        : natural range 0 to 3 := 0;
     DWS        : natural range 0 to 3 := 0;
     MAX_CYCLES : positive := 1000000
@@ -37,7 +38,9 @@ begin
   generic map (
     RISCV_ISA_M      => true,
     RISCV_ISA_C      => true,
+`if HAS_ZCMP = "1" then
     RISCV_ISA_Zcmp   => HW_ZCMP,
+`end if
     RISCV_ISA_Zicntr => true,
     RISCV_ISA_Zihpm  => true,
     HPM_NUM_CNTS     => 8,
@@ -52,9 +55,13 @@ begin
     mti_i      => '0',
     firq_i     => (others => '0'),
     dbi_i      => '0',
+`if HAS_FENCED = "1" then
     fenced_i   => '1',
+`end if
+`if HAS_MISS = "1" then
     ic_miss_i  => '0',
     dc_miss_i  => '0',
+`end if
     ibus_req_o => ireq,
     ibus_rsp_i => irsp,
     dbus_req_o => dreq,
@@ -64,9 +71,9 @@ begin
   memory: process
     file image : text;
     variable row : line;
-    variable good, measuring : boolean := false;
+    variable good, measuring, measured : boolean := false;
     variable rom : memory_t(0 to 65535) := (others => (others => '0'));
-    variable ram : memory_t(0 to 32767) := (others => (others => '0'));
+    variable ram : memory_t(0 to 16383) := (others => (others => '0'));
     variable idx : natural := 0;
     variable total, start, delta : counts_t := (0, 0, 0);
     variable i, d : bus_req_t := req_terminate_c;
@@ -85,6 +92,7 @@ begin
     begin
       if req.stb = '1' then
         if left /= 0 then done("overlap"); end if;
+        if is_x(req.addr) then done("unknown_address"); end if;
         held := req;
         left := ws;
       elsif left /= 0 then
@@ -121,10 +129,11 @@ begin
       end if;
 
       if d.stb = '1' and dw = 0 then
+        if is_x(d.rw) or (d.rw = '1' and (is_x(d.ben) or d.ben = "0000")) then done("bad_request"); end if;
         total.data := total.data + 1;
         drsp.ack <= '1';
-        if d.addr(31 downto 17) = 15x"4000" then
-          idx := to_integer(unsigned(d.addr(16 downto 2)));
+        if d.addr(31 downto 16) = x"8000" then
+          idx := to_integer(unsigned(d.addr(15 downto 2)));
           if d.rw = '0' then
             drsp.data <= ram(idx);
           else
@@ -138,22 +147,23 @@ begin
           drsp.data <= rom(to_integer(unsigned(d.addr(17 downto 2))));
         elsif d.rw = '1' and d.ben = "1111" and not is_x(d.data) then
           case d.addr is
-            when x"ffff0000" =>
-              if measuring and d.data = x"00000000" then done("missing_stop"); end if;
+            when x"f0000000" =>
+              if d.data = x"00000000" and (measuring or measured /= MEASURE) then done("bad_measurement_count"); end if;
               done(integer'image(to_integer(signed(d.data))));
-            when x"ffff0004" =>
+            when x"f0000004" =>
               -- Count completions after start through stop, excluding both marker stores.
-              if d.data = x"00000001" and not measuring then
+              if d.data = x"00000001" and MEASURE and not measuring and not measured then
                 start := total;
                 measuring := true;
               elsif d.data = x"00000000" and measuring then
                 delta := (total.cycles - start.cycles, total.fetch - start.fetch, total.data - start.data - 1);
                 report "MEASURE " & stats(delta);
                 measuring := false;
+                measured := true;
               else
                 done("bad_marker");
               end if;
-            when x"ffff0008" => report "DIAG 0x" & to_hstring(d.data);
+            when x"f0000008" => report "DIAG 0x" & to_hstring(d.data);
             when others => done("write_" & to_hstring(d.addr));
           end case;
         else

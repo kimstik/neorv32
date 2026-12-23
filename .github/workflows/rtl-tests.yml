@@ -13,6 +13,8 @@ jobs:
   prepare:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      profiles: ${{ steps.config.outputs.profiles }}
     steps:
       - name: Check out the design under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -34,16 +36,16 @@ jobs:
             sw/common
       - id: config
         run: |
-          isa=rv32imc_zicsr_zifencei
-          if grep -qi 'RISCV_ISA_Zcmp[[:space:]]*:' target/rtl/core/neorv32_cpu.vhd; then isa+=_zcmp; fi
-          echo "isa=$isa" >> "$GITHUB_OUTPUT"
+          profiles='["imc"]'
+          if grep -Eqi '^[[:space:]]*RISCV_ISA_Zcmp[[:space:]]*:' target/rtl/core/neorv32_cpu.vhd; then profiles='["imc","zcmp"]'; fi
+          echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
           git -C target rev-parse HEAD
           git -C runner rev-parse HEAD
       - name: Cache firmware by toolchain, sources and ISA
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: firmware
         with:
-          key: firmware-${{ env.GCC }}-${{ env.EMBENCH }}-${{ steps.config.outputs.isa }}-${{ hashFiles('runner/ci/**/*.S', 'runner/ci/**/*.c', 'runner/ci/**/*.h', 'runner/ci/build.sh', 'runner/ci/images.sh', 'runner/sw/common/neorv32.ld') }}
+          key: firmware-${{ env.GCC }}-${{ env.EMBENCH }}-${{ join(fromJSON(steps.config.outputs.profiles), '-') }}-${{ hashFiles('runner/ci/**/*.S', 'runner/ci/**/*.c', 'runner/ci/**/*.h', 'runner/ci/build.sh', 'runner/ci/images.sh', 'runner/sw/common/neorv32.ld') }}
           path: images
       - name: Fetch Embench-IoT sources
         if: steps.firmware.outputs.cache-hit != 'true'
@@ -63,7 +65,7 @@ jobs:
       - name: Build firmware once
         if: steps.firmware.outputs.cache-hit != 'true'
         env:
-          ISA: ${{ steps.config.outputs.isa }}
+          PROFILES: ${{ join(fromJSON(steps.config.outputs.profiles), ' ') }}
         run: |
           name=xpack-riscv-none-elf-gcc-$GCC
           if [[ ! -f gcc.tar.gz ]]; then
@@ -71,7 +73,10 @@ jobs:
           fi
           echo 'aaaa8060c914851a3e5ee1ba82cc3d6f80972f90638a05c6e823a37557a33758  gcc.tar.gz' | sha256sum -c -
           tar xzf gcc.tar.gz
-          PATH="$PWD/$name/bin:$PATH" bash runner/ci/images.sh embench images "$ISA"
+          export PATH="$PWD/$name/bin:$PATH"
+          for profile in $PROFILES; do
+            bash runner/ci/images.sh embench "images/$profile" "$profile"
+          done
       - name: Cache simulator
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -88,18 +93,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: lib
-          key: nvc-${{ env.NVC }}-ubuntu-24.04-${{ hashFiles('target/rtl/core/*.vhd', 'target/rtl/file_list_core.f', 'target/sim/*.vhd', 'runner/ci/**/*.vhd', 'runner/ci/analyze.sh') }}
+          key: nvc-${{ env.NVC }}-ubuntu-24.04-${{ hashFiles('target/rtl/core/*.vhd', 'target/rtl/file_list_core.f', 'target/sim/xbus_memory.vhd', 'runner/ci/**/*.vhd', 'runner/ci/analyze.sh') }}
       - name: Analyze design and test benches
         if: steps.rtl.outputs.cache-hit != 'true'
         run: |
           sudo dpkg -i nvc.deb
           bash runner/ci/analyze.sh target lib
-      - run: tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/firmware.hex
+      - run: tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/*/firmware.hex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rtl-inputs
           path: inputs.tar
-          retention-days: 2
+          retention-days: 30
   simulate:
     needs: prepare
     runs-on: ubuntu-24.04
@@ -107,6 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        profile: ${{ fromJSON(needs.prepare.outputs.profiles) }}
         # Start longer programs first. Keep the short checks on one runner.
         test: [aha-mont64, nettle-sha256, edn, crc32, nettle-aes, matmult-int, picojpeg, xgboost, depthconv, ud, md5sum, qrduino, statemate, tarfind, sglib-combined, slre, nsichneu, huffbench, wikisort, smoke]
     steps:
@@ -116,17 +122,18 @@ jobs:
       - name: Run self-checking firmware
         env:
           TEST: ${{ matrix.test }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           tar xf inputs.tar
           sudo dpkg -i nvc.deb
           if [[ $TEST == smoke ]]; then
             status=0
-            for test in ports cache; do bash runner/ci/run.sh . "$test" || status=1; done
+            for test in ports cache; do bash runner/ci/run.sh . "$test" "$PROFILE" || status=1; done
             exit "$status"
           fi
-          bash runner/ci/run.sh . "$TEST"
+          bash runner/ci/run.sh . "$TEST" "$PROFILE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
         with:
-          name: rtl-${{ matrix.test }}
+          name: rtl-${{ matrix.profile }}-${{ matrix.test }}
           path: logs

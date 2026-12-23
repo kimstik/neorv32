@@ -29,12 +29,12 @@ _start:
 4:
   call main
 exit_lab:
-  li t0, 0xffff0000
+  li t0, 0xf0000000
   sw a0, 0(t0)
   j .
 .balign 4
 fault:
-  li t0, 0xffff0000
+  li t0, 0xf0000000
   csrr a0, mepc
   sw a0, 8(t0)
   csrr a0, mtval
