@@ -1,0 +1,20 @@
+--- a/rtl/core/neorv32_cpu_frontend.vhd
++++ b/rtl/core/neorv32_cpu_frontend.vhd
+@@ -234,7 +234,7 @@
+       end if;
+     end process;
+
+-    issue_fsm_comb: process(align_q, fetch, ipb_avail, ipb_rdata, cmd32, zcmp_instr_reg, instr_is_zcmp, issue_state_reg, zcmp_in_uop_seq)
++    issue_fsm_comb: process(align_q, fetch, ipb_avail, ipb_rdata, cmd32, zcmp_instr_reg, instr_is_zcmp, issue_state_reg, zcmp_in_uop_seq, frontend_bus_zcmp, ctrl_i)
+     begin
+       align_set <= '0';
+       align_clr <= '0';
+@@ -297,7 +297,7 @@
+
+         when S_ZCMP => -- Zcmp micro-op sequence in progress; the sequencer drives the front-end bus
+         -- ------------------------------------------------------------
+-          if (zcmp_in_uop_seq = '0') then -- sequence has completed
++          if (zcmp_in_uop_seq = '0') or ((frontend_bus_zcmp.zcmp_more = '0') and (ctrl_i.if_ready = '1')) then -- consume on final dispatch
+             issue_state_nxt <= S_ISSUE;
+             zcmp_instr_nxt  <= (others => '0');
+             if (align_q = '0') then

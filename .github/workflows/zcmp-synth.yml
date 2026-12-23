@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - id: plan
         run: |
-          echo "matrix=$(jq -c '[to_entries[] | .key as $id | .value as $r | range(0; if $r.zcmp then 2 else 1 end) as $hw | {id:$id,sha:$r.sha,hw:$hw,target:("xc7","ecp5")}]' research/revisions.json)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '[to_entries[] | .key as $id | .value as $r | range(0; if $r.zcmp then 2 else 1 end) as $hw | {id:$id,sha:$r.sha,hw:$hw,target:("xc7","ecp5")}] + [{id:"early",sha:.combined.sha,hw:1,target:("xc7","ecp5")}]' research/revisions.json)" >> "$GITHUB_OUTPUT"
   map:
     needs: plan
     name: ${{ matrix.id }} / ${{ matrix.hw }} / ${{ matrix.target }}
@@ -34,6 +34,11 @@ jobs:
       - run: bash research/checkout.sh "$REV"
         env:
           REV: ${{ matrix.sha }}
+      - if: matrix.id == 'early'
+        run: |
+          git -C target apply --index ../research/synth/early.patch
+          git -C target write-tree > target/.git/lab-revision
+          grep -Fx 67c2e04de248ce7be8695bdf34d234a5d30365f3 target/.git/lab-revision
       - uses: YosysHQ/setup-oss-cad-suite@c7845bc0d335c8076aa22047e85972caa8a916df
         with:
           version: '2026-05-01'
