@@ -15,6 +15,14 @@ main:
 1:
   call frame
   bne sp, t4, fail
+  li t6, 17
+  bne s0, t6, fail
+  li t6, 23
+  bne s1, t6, fail
+  li t6, 9
+  bne a0, t6, fail
+  li t6, 11
+  bne a1, t6, fail
   addi t2, t2, -1
   bnez t2, 1b
   la t6, literal
@@ -22,15 +30,7 @@ main:
   sw zero, 4(t0)
   li t1, 0xc001cafe
   bne t6, t1, fail
-  addi t5, t5, -32
-  bnez t5, fail
-  addi s0, s0, -17
-  addi s1, s1, -23
-  addi a0, a0, -9
-  addi a1, a1, -11
-  or a0, a0, a1
-  or a0, a0, s0
-  or a0, a0, s1
+  addi a0, t5, -32
   jr t3
 fail:
   li a0, 1
@@ -39,15 +39,29 @@ fail:
 frame:
 #ifdef __riscv_zcmp
   cm.push {ra,s0-s1},-16
-  cm.mvsa01 s0,s1
 #else
   addi sp, sp, -16
-  sw ra, 12(sp)
+  sw ra, 4(sp)
   sw s0, 8(sp)
-  sw s1, 4(sp)
+  sw s1, 12(sp)
+#endif
+  // Check the actual frame, not just the push/pop round trip.
+  addi t6, t4, -16
+  bne sp, t6, fail
+  lw t6, 4(sp)
+  bne ra, t6, fail
+  lw t6, 8(sp)
+  bne s0, t6, fail
+  lw t6, 12(sp)
+  bne s1, t6, fail
+#ifdef __riscv_zcmp
+  cm.mvsa01 s0,s1
+#else
   mv s0, a0
   mv s1, a1
 #endif
+  bne s0, a0, fail
+  bne s1, a1, fail
   addi t5, t5, 1
   la ra, fail
   li a0, 0
@@ -58,9 +72,9 @@ frame:
 #else
   mv a0, s0
   mv a1, s1
-  lw ra, 12(sp)
+  lw ra, 4(sp)
   lw s0, 8(sp)
-  lw s1, 4(sp)
+  lw s1, 12(sp)
   addi sp, sp, 16
   ret
 #endif

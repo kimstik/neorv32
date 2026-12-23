@@ -21,6 +21,6 @@ for dir in "$src"/src/*; do
     huffbench|depthconv) opt=-O3 ;;
     xgboost) flags=(-DXGBOOST) ;;
   esac
-  build "$out/$app" "$isa" "$opt" -std=gnu17 -I"$src/support" -DGLOBAL_SCALE_FACTOR=1 -DWARMUP_HEAT=1 \
+  build "$out/$app" "$isa" "$opt" -std=gnu17 -I"$src/support" -DGLOBAL_SCALE_FACTOR=1 \
     "$here/embench/main.c" "$src/support/beebsc.c" "$dir"/*.c "${flags[@]}" -Wl,--start-group -lm -lc -lgcc -Wl,--end-group
 done

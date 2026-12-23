@@ -15,6 +15,8 @@ entity cache_tb is
 end entity;
 
 architecture sim of cache_tb is
+  constant block_bytes : positive := 32;
+  constant words : positive := block_bytes / 4;
   signal clk, rstn, mmio_ack : std_ulogic := '0';
   signal req, rom_req : xbus_req_t;
   signal rom_rsp : xbus_rsp_t;
@@ -48,7 +50,7 @@ begin
     DCACHE_EN         => DCACHE,
     ICACHE_NUM_BLOCKS => 64,
     DCACHE_NUM_BLOCKS => 32,
-    CACHE_BLOCK_SIZE  => 32,
+    CACHE_BLOCK_SIZE  => block_bytes,
     CACHE_BURSTS_EN   => true,
     CACHE_UC_BASE     => x"f0000000"
   )
@@ -76,7 +78,9 @@ begin
   monitor: process(clk)
     variable total, start, delta : counts_t := (0, 0, 0);
     variable measuring : boolean := false;
-    variable pass : natural := 0;
+    variable pass, beat : natural := 0;
+    variable next_addr : unsigned(31 downto 0);
+    variable source : std_ulogic;
 
     procedure done(status : string) is
     begin
@@ -88,8 +92,24 @@ begin
     if rising_edge(clk) then
       total.cycles := total.cycles + 1;
       mmio_ack <= '0';
-      if req.cyc = '1' and req.stb = '1' then
+      if beat /= 0 and req.cyc /= '1' then done("short_burst"); end if;
+      if req.stb = '1' then
+        if req.cyc /= '1' or req.sel /= "1111" or req.addr(1 downto 0) /= "00" then done("bad_word"); end if;
         if is_x(req.addr) or is_x(req.tag(2)) or is_x(req.we) then done("bad_request"); end if;
+        -- Line fills use incrementing CTI, except on the last word.
+        if req.we = '0' and ((req.tag(2) = '1' and ICACHE) or (req.tag(2) = '0' and DCACHE)) then
+          if beat = 0 then
+            if unsigned(req.addr(index_size_f(block_bytes)-1 downto 2)) /= 0 then done("unaligned_burst"); end if;
+            source := req.tag(2);
+          elsif req.tag(2) /= source or unsigned(req.addr) /= next_addr then
+            done("burst_order");
+          end if;
+          next_addr := unsigned(req.addr) + 4;
+          beat := (beat + 1) mod words;
+          if (beat = 0 and req.cti /= "000") or (beat /= 0 and req.cti /= "010") then done("bad_cti"); end if;
+        elsif beat /= 0 or req.cti /= "000" then
+          done("bad_single_access");
+        end if;
         if req.we = '0' then
           -- Count every ROM beat, excluding internal DMEM and marker writes.
           if unsigned(req.addr(31 downto 18)) /= 0 then done("read_" & to_hstring(req.addr)); end if;
@@ -99,7 +119,7 @@ begin
             total.dload := total.dload + 1;
           end if;
         else
-          if req.sel /= "1111" or is_x(req.data) or req.tag(2) /= '0' then done("bad_mmio"); end if;
+          if is_x(req.data) or req.tag(2) /= '0' then done("bad_mmio"); end if;
           mmio_ack <= '1';
           case req.addr is
             when x"f0000000" =>
@@ -113,6 +133,9 @@ begin
                 pass := pass + 1;
                 delta := (total.cycles - start.cycles, total.ifetch - start.ifetch, total.dload - start.dload);
                 report "MEASURE " & stats(delta) & " pass=" & natural'image(pass);
+                if (delta.ifetch = 0) /= (ICACHE and pass = 2) then done("bad_fetch_count"); end if;
+                if (not DCACHE and delta.dload /= 1) or (DCACHE and pass = 1 and delta.dload /= words) or
+                   (DCACHE and pass = 2 and delta.dload /= 0) then done("bad_load_count"); end if;
                 measuring := false;
               else
                 done("bad_marker");

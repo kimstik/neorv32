@@ -75,6 +75,7 @@ begin
     variable rom : memory_t(0 to 65535) := (others => (others => '0'));
     variable ram : memory_t(0 to 16383) := (others => (others => '0'));
     variable idx : natural := 0;
+    variable rdata : std_ulogic_vector(31 downto 0);
     variable total, start, delta : counts_t := (0, 0, 0);
     variable i, d : bus_req_t := req_terminate_c;
     variable iw, dw : natural := 0;
@@ -90,9 +91,21 @@ begin
     -- after this edge, like synchronous RAM; each wait adds one full clock.
     procedure advance(req : bus_req_t; ws : natural; variable held : inout bus_req_t; variable left : inout natural) is
     begin
+      if held.stb = '1' then
+        if req.stb /= '0' then done("overlap"); end if;
+        if req.addr /= held.addr or req.ben /= held.ben or req.rw /= held.rw or req.meta /= held.meta or
+           req.lock /= held.lock or req.amo /= held.amo or req.burst /= held.burst or
+           (held.rw = '1' and req.data /= held.data) then done("unstable_request"); end if;
+      end if;
       if req.stb = '1' then
-        if left /= 0 then done("overlap"); end if;
         if is_x(req.addr) then done("unknown_address"); end if;
+        if is_x(req.rw) or req.lock /= '0' or req.amo /= '0' or req.burst /= '0' then done("bad_request"); end if;
+        case req.addr(1 downto 0) is
+          when "00" => if req.ben /= "0001" and req.ben /= "0011" and req.ben /= "1111" then done("bad_lanes"); end if;
+          when "01" => if req.ben /= "0010" then done("bad_lanes"); end if;
+          when "10" => if req.ben /= "0100" and req.ben /= "1100" then done("bad_lanes"); end if;
+          when others => if req.ben /= "1000" then done("bad_lanes"); end if;
+        end case;
         held := req;
         left := ws;
       elsif left /= 0 then
@@ -122,6 +135,7 @@ begin
       advance(dreq, DWS, d, dw);
 
       if i.stb = '1' and iw = 0 then
+        if i.meta(0) /= '1' or i.rw /= '0' or i.ben /= "1111" then done("bad_fetch"); end if;
         total.fetch := total.fetch + 1;
         if unsigned(i.addr(31 downto 18)) /= 0 then done("fetch_" & to_hstring(i.addr)); end if;
         irsp.ack <= '1';
@@ -129,13 +143,13 @@ begin
       end if;
 
       if d.stb = '1' and dw = 0 then
-        if is_x(d.rw) or (d.rw = '1' and (is_x(d.ben) or d.ben = "0000")) then done("bad_request"); end if;
+        if d.meta(0) /= '0' then done("bad_data_access"); end if;
         total.data := total.data + 1;
         drsp.ack <= '1';
         if d.addr(31 downto 16) = x"8000" then
           idx := to_integer(unsigned(d.addr(15 downto 2)));
           if d.rw = '0' then
-            drsp.data <= ram(idx);
+            rdata := ram(idx);
           else
             for b in 0 to 3 loop
               if d.ben(b) = '1' then
@@ -144,7 +158,7 @@ begin
             end loop;
           end if;
         elsif unsigned(d.addr(31 downto 18)) = 0 and d.rw = '0' then
-          drsp.data <= rom(to_integer(unsigned(d.addr(17 downto 2))));
+          rdata := rom(to_integer(unsigned(d.addr(17 downto 2))));
         elsif d.rw = '1' and d.ben = "1111" and not is_x(d.data) then
           case d.addr is
             when x"f0000000" =>
@@ -157,6 +171,7 @@ begin
                 measuring := true;
               elsif d.data = x"00000000" and measuring then
                 delta := (total.cycles - start.cycles, total.fetch - start.fetch, total.data - start.data - 1);
+                if delta.data = 0 then done("empty_measurement"); end if;
                 report "MEASURE " & stats(delta);
                 measuring := false;
                 measured := true;
@@ -168,6 +183,12 @@ begin
           end case;
         else
           done("access_" & to_hstring(d.addr));
+        end if;
+        if d.rw = '0' then
+          for b in 0 to 3 loop
+            if d.ben(b) = '0' then rdata(8*b+7 downto 8*b) := (others => 'X'); end if;
+          end loop;
+          drsp.data <= rdata;
         end if;
       end if;
       if total.cycles = MAX_CYCLES then done("timeout"); end if;

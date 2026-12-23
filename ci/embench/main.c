@@ -13,7 +13,6 @@ int memcmp(const void *a, const void *b, size_t n) {
 
 int main(void) {
   initialise_benchmark();
-  warm_caches(WARMUP_HEAT);
   lab_start();
   int result = benchmark();
   lab_stop();
