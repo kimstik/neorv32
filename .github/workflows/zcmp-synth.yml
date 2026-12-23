@@ -1,0 +1,66 @@
+name: Zcmp synthesis
+on:
+  push:
+    branches: [zcmp/research]
+    paths: ['research/synth/**', 'research/revisions.json', '.github/workflows/zcmp-synth.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          echo "matrix=$(jq -c '[to_entries[] | .key as $id | .value as $r | range(0; if $r.zcmp then 2 else 1 end) as $hw | {id:$id,sha:$r.sha,hw:$hw,target:("xc7","ecp5")}]' research/revisions.json)" >> "$GITHUB_OUTPUT"
+  map:
+    needs: plan
+    name: ${{ matrix.id }} / ${{ matrix.hw }} / ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash research/checkout.sh "$REV"
+        env:
+          REV: ${{ matrix.sha }}
+      - uses: YosysHQ/setup-oss-cad-suite@c7845bc0d335c8076aa22047e85972caa8a916df
+        with:
+          version: '2026-05-01'
+          github-token: ${{ github.token }}
+      - run: bash research/synth/run.sh target results "$HW" "$CHIP"
+        env:
+          HW: ${{ matrix.hw }}
+          CHIP: ${{ matrix.target }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synth-${{ matrix.id }}-${{ matrix.hw }}-${{ matrix.target }}
+          path: |
+            results/*.csv
+            results/*.log
+            results/route.json
+  report:
+    if: always()
+    needs: map
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: synth-*
+      - run: |
+          awk 'NR==1 || FNR>1' synth-*/synth.csv | tee synth.csv >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mapping
+          path: synth.csv
