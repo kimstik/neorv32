@@ -1,0 +1,58 @@
+name: Zcmp cache
+on:
+  push:
+    branches: [zcmp/research]
+    paths: ['.github/workflows/zcmp-cache.yml', 'research/cache/**', 'research/revisions.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        id: [sync, fix, opt, combined]
+        pair: ['00', '10', '11']
+        include:
+          - id: main
+            pair: '00'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          bash research/checkout.sh "$(jq -r --arg id "$ID" '.[$id].sha' research/revisions.json)"
+          bash research/toolchain.sh
+          sudo apt-get update -qq
+        env:
+          ID: ${{ matrix.id }}
+      - uses: ghdl/setup-ghdl@29a77b3cd7a547947bc81539d4f7eb60913affdb
+        with:
+          version: v6.1.0
+          backend: mcode
+      - run: bash research/cache/measure.sh "$ID" "${PAIR:0:1}" "${PAIR:1:1}"
+        env:
+          ID: ${{ matrix.id }}
+          PAIR: ${{ matrix.pair }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cache-${{ matrix.id }}-${{ matrix.pair }}
+          path: results
+  report:
+    needs: cache
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: cache-*
+      - run: |
+          awk 'NR==1 || FNR>1' cache-*/cache.csv > cache.csv
+          test "$(wc -l < cache.csv)" = 235
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: xbus
+          path: cache.csv
