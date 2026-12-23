@@ -1,0 +1,132 @@
+name: RTL regression tests
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+env:
+  EMBENCH: 09c2ed8c3b7008c95d08b038de4a3f6dc103ed70
+  GCC: 15.2.0-1
+  NVC: 1.23.1
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the design under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: target
+          sparse-checkout: |
+            rtl
+            sim
+      - name: Check out this workflow's test harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: runner
+          sparse-checkout: |
+            ci
+            sw/common
+      - id: config
+        run: |
+          isa=rv32imc_zicsr_zifencei
+          if grep -qi 'RISCV_ISA_Zcmp[[:space:]]*:' target/rtl/core/neorv32_cpu.vhd; then isa+=_zcmp; fi
+          echo "isa=$isa" >> "$GITHUB_OUTPUT"
+          git -C target rev-parse HEAD
+          git -C runner rev-parse HEAD
+      - name: Cache firmware by toolchain, sources and ISA
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: firmware
+        with:
+          key: firmware-${{ env.GCC }}-${{ env.EMBENCH }}-${{ steps.config.outputs.isa }}-${{ hashFiles('runner/ci/**/*.S', 'runner/ci/**/*.c', 'runner/ci/**/*.h', 'runner/ci/build.sh', 'runner/ci/images.sh', 'runner/sw/common/neorv32.ld') }}
+          path: images
+      - name: Fetch Embench-IoT sources
+        if: steps.firmware.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: embench/embench-iot
+          ref: ${{ env.EMBENCH }}
+          path: embench
+          persist-credentials: false
+      - name: Cache GCC archive
+        if: steps.firmware.outputs.cache-hit != 'true'
+        id: gcc
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: gcc.tar.gz
+          key: xpack-gcc-linux-x64-${{ env.GCC }}
+      - name: Build firmware once
+        if: steps.firmware.outputs.cache-hit != 'true'
+        env:
+          ISA: ${{ steps.config.outputs.isa }}
+        run: |
+          name=xpack-riscv-none-elf-gcc-$GCC
+          if [[ ! -f gcc.tar.gz ]]; then
+            curl --retry 3 -fsSL "https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v$GCC/$name-linux-x64.tar.gz" -o gcc.tar.gz
+          fi
+          echo 'aaaa8060c914851a3e5ee1ba82cc3d6f80972f90638a05c6e823a37557a33758  gcc.tar.gz' | sha256sum -c -
+          tar xzf gcc.tar.gz
+          PATH="$PWD/$name/bin:$PATH" bash runner/ci/images.sh embench images "$ISA"
+      - name: Cache simulator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: nvc.deb
+          key: nvc-ubuntu-24.04-amd64-${{ env.NVC }}-1
+      - name: Verify NVC
+        run: |
+          if [[ ! -f nvc.deb ]]; then
+            curl --retry 3 -fsSL "https://github.com/nickg/nvc/releases/download/r$NVC/nvc_$NVC-1_amd64_ubuntu-24.04.deb" -o nvc.deb
+          fi
+          echo '836b86c93d7ac0fa6d6313b651c0409476f04f59718fb270515e6bc6232477cd  nvc.deb' | sha256sum -c -
+      - name: Cache analyzed VHDL
+        id: rtl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: lib
+          key: nvc-${{ env.NVC }}-ubuntu-24.04-${{ hashFiles('target/rtl/core/*.vhd', 'target/rtl/file_list_core.f', 'target/sim/*.vhd', 'runner/ci/**/*.vhd', 'runner/ci/analyze.sh') }}
+      - name: Analyze design and test benches
+        if: steps.rtl.outputs.cache-hit != 'true'
+        run: |
+          sudo dpkg -i nvc.deb
+          bash runner/ci/analyze.sh target lib
+      - run: tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/firmware.hex
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rtl-inputs
+          path: inputs.tar
+          retention-days: 2
+  simulate:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Start longer programs first. Keep the short checks on one runner.
+        test: [aha-mont64, nettle-sha256, edn, crc32, nettle-aes, matmult-int, picojpeg, xgboost, depthconv, ud, md5sum, qrduino, statemate, tarfind, sglib-combined, slre, nsichneu, huffbench, wikisort, smoke]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: rtl-inputs
+      - name: Run self-checking firmware
+        env:
+          TEST: ${{ matrix.test }}
+        run: |
+          tar xf inputs.tar
+          sudo dpkg -i nvc.deb
+          if [[ $TEST == smoke ]]; then
+            status=0
+            for test in ports cache; do bash runner/ci/run.sh . "$test" || status=1; done
+            exit "$status"
+          fi
+          bash runner/ci/run.sh . "$TEST"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: rtl-${{ matrix.test }}
+          path: logs
