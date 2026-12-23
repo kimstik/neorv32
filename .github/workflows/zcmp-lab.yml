@@ -1,0 +1,95 @@
+name: Zcmp lab
+on:
+  push:
+    branches: [zcmp/research]
+    paths: ['.github/workflows/zcmp-lab.yml', 'research/**', '!research/synth/**', '!research/act/**', '!research/cache/**']
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [smoke, grid, embench-Os, embench-O3]
+        default: smoke
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          PROFILE: ${{ inputs.profile || 'smoke' }}
+        run: |
+          matrix=$(python3 research/plan.py "$PROFILE")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - run: bash research/toolchain.sh
+      - run: bash research/images.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: firmware
+          path: images
+  run:
+    needs: build
+    name: ${{ matrix.id }} / ${{ matrix.test }} / ${{ matrix.hw }}${{ matrix.sw }} / ${{ matrix.opt }} / I${{ matrix.iws }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash research/checkout.sh "$REV"
+        env:
+          REV: ${{ matrix.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: firmware
+          path: images
+      - run: |
+          sha256sum --quiet -c images/SHA256SUMS
+          curl -fsSL --retry 3 https://github.com/nickg/nvc/releases/download/r1.23.1/nvc_1.23.1-1_amd64_ubuntu-24.04.deb -o nvc.deb
+          echo '836b86c93d7ac0fa6d6313b651c0409476f04f59718fb270515e6bc6232477cd  nvc.deb' | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y ./nvc.deb
+          nvc --version
+      - name: Simulate
+        env:
+          SIM: nvc
+          ID: ${{ matrix.id }}
+          TEST: ${{ matrix.test }}
+          HW: ${{ matrix.hw }}
+          SW: ${{ matrix.sw }}
+          OPT: ${{ matrix.opt }}
+          IWS: ${{ matrix.iws }}
+        run: python3 research/run.py "$ID" "$TEST" "$HW" "$SW" "$OPT" "$IWS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lab-${{ matrix.id }}-${{ matrix.test }}-${{ matrix.hw }}${{ matrix.sw }}-${{ matrix.opt }}-${{ matrix.iws }}
+          path: |
+            results/*.csv
+            results/*.log
+            results/revision
+  report:
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: lab-*
+      - shell: bash
+        run: |
+          awk 'NR==1 || FNR>1' lab-*/measure.csv > measure.csv
+          wc -l measure.csv >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: measurements
+          path: measure.csv
