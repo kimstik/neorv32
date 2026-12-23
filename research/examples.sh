@@ -3,8 +3,10 @@ set -euo pipefail
 rtl=$1 out=$2 opt=$3
 mkdir -p "$out"
 echo 'revision,program,opt,isa,text,rodata,image_bytes,push,pop,popret,popretz,mvsa01,mva01s' > "$out/size.csv"
-for march in rv32imc_zicsr_zifencei{,_zcmp}; do
+for suffix in "" _zcmp; do
   for app in hello_world game_of_life bus_explorer processor_check; do
+    march=rv32imc_zicsr_zifencei$suffix
+    if [[ $app == processor_check ]]; then march=rv32imac_zicsr_zifencei$suffix; fi
     dir=$rtl/sw/example/$app
     stem=$out/$app-$march
     make -C "$dir" RISCV_PREFIX=riscv-none-elf- MARCH="$march" EFFORT="$opt" clean_all elf > "$stem.log" 2>&1 || { tail -40 "$stem.log"; exit 1; }

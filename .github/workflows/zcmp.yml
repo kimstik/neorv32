@@ -2,7 +2,7 @@ name: Zcmp baselines
 on:
   push:
     branches: [zcmp/research]
-    paths: ['.github/workflows/zcmp.yml', 'research/check.sh', 'research/examples.sh', 'research/toolchain.sh', 'research/revisions.json']
+    paths: ['.github/workflows/zcmp.yml', 'research/check.sh', 'research/checkout.sh', 'research/examples.sh', 'research/toolchain.sh', 'research/revisions.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,14 +31,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ matrix.sha }}
-          path: target
-          persist-credentials: false
+      - run: bash research/checkout.sh "$REV"
+        env:
+          REV: ${{ matrix.sha }}
       - run: bash research/toolchain.sh
+      - run: sudo apt-get update -qq
+        if: matrix.mode != 'O3' && matrix.mode != 'Os'
       - uses: ghdl/setup-ghdl@29a77b3cd7a547947bc81539d4f7eb60913affdb
-        if: ${{ !startsWith(matrix.mode, 'O3') && matrix.mode != 'Os' }}
+        if: matrix.mode != 'O3' && matrix.mode != 'Os'
         with:
           version: v6.1.0
           backend: mcode
