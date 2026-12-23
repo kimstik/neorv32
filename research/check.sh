@@ -12,7 +12,7 @@ case $mode in
   *) exit 2 ;;
 esac
 trap 'if test -f "$rtl/sim/ghdl.log"; then cp "$rtl/sim/ghdl.log" "$out/"; fi' EXIT
-make -C "$rtl/sw/example/$app" RISCV_PREFIX=riscv-none-elf- USER_FLAGS+="-DUART0_SIM_MODE -DUART1_SIM_MODE" GHDL_RUN_FLAGS="$flags" clean_all sim 2>&1 | tee "$out/run.log"
+make -C "$rtl/sw/example/$app" RISCV_PREFIX=riscv-none-elf- USER_FLAGS+="-DUART0_SIM_MODE -DUART1_SIM_MODE" GHDL_RUN_FLAGS="$flags" clean_all install sim 2>&1 | tee "$out/run.log"
 if [[ $app == zcmp ]]; then
   for marker in 'All exception tests PASSED.' 'All reserved encoding tests PASSED.' 'Fetch-fault test PASSED.'; do
     grep -Fq "$marker" "$out/run.log"

@@ -1,5 +1,6 @@
 {
   "base": {"sha":"3809b53cf936bd21df73ebd05efb184eafacab78", "zcmp":false},
   "pr1417": {"sha":"ffd01df2c12bff902dfa95b647b5227a5afabf60", "zcmp":true},
-  "main": {"sha":"9d5abacac5359c0df09455fc7d0b7937317b3968", "zcmp":false}
+  "main": {"sha":"9d5abacac5359c0df09455fc7d0b7937317b3968", "zcmp":false},
+  "sync": {"sha":"bcb1bc1a27faa78d575e341cd321a21ce088d04a", "zcmp":true}
 }

@@ -9,7 +9,7 @@ for suffix in "" _zcmp; do
     if [[ $app == processor_check ]]; then march=rv32imac_zicsr_zifencei$suffix; fi
     dir=$rtl/sw/example/$app
     stem=$out/$app-$march
-    make -C "$dir" RISCV_PREFIX=riscv-none-elf- MARCH="$march" EFFORT="$opt" clean_all elf > "$stem.log" 2>&1 || { tail -40 "$stem.log"; exit 1; }
+    make -C "$dir" RISCV_PREFIX=riscv-none-elf- MARCH="$march" EFFORT="$opt" LDFLAGS=-Wl,--defsym,__neorv32_rom_size=64k clean_all elf > "$stem.log" 2>&1 || { tail -40 "$stem.log"; exit 1; }
     riscv-none-elf-size -A "$dir/main.elf" > "$stem.size"
     riscv-none-elf-objcopy -O binary "$dir/main.elf" "$stem.bin"
     riscv-none-elf-objdump -d "$dir/main.elf" > "$stem.asm"
