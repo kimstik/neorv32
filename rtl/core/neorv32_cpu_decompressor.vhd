@@ -62,12 +62,12 @@ begin
 
   -- compressed instruction decoder --
   decompressor: process(instr_i)
+    variable zcmp_v : zcmp_op_t;
   begin
     -- defaults --
     illegal <= '0';
     decoded <= x"00000003"; -- empty rv32 instruction
-    instr_is_zcmp <= '0';
-    zcmp_op <= ZCMP_OP_NONE;
+    zcmp_v := ZCMP_OP_NONE;
 
     -- decoder --
     case instr_i(ci_opcode_msb_c downto ci_opcode_lsb_c) is
@@ -399,55 +399,22 @@ begin
 
           when "101" => -- Zcmp
           -- --------------------------------------------------------------------------------------
-            if ZCMP_EN then
-              case instr_i(12 downto 8) is
-                when "11000" => -- cm.push
-                  if (instr_i(7 downto 6) /= "00") then -- rlist >= 4; rlist < 4 is reserved
-                    instr_is_zcmp <= '1';
-                    zcmp_op <= ZCMP_OP_PUSH;
-                  else
-                    illegal <= '1';
-                  end if;
-                when "11010" => -- cm.pop
-                  if (instr_i(7 downto 6) /= "00") then -- rlist >= 4; rlist < 4 is reserved
-                    instr_is_zcmp <= '1';
-                    zcmp_op <= ZCMP_OP_POP;
-                  else
-                    illegal <= '1';
-                  end if;
-                when "11110" => -- cm.popret
-                  if (instr_i(7 downto 6) /= "00") then -- rlist >= 4; rlist < 4 is reserved
-                    instr_is_zcmp <= '1';
-                    zcmp_op <= ZCMP_OP_POPRET;
-                  else
-                    illegal <= '1';
-                  end if;
-                when "11100" => -- cm.popretz
-                  if (instr_i(7 downto 6) /= "00") then -- rlist >= 4; rlist < 4 is reserved
-                    instr_is_zcmp <= '1';
-                    zcmp_op <= ZCMP_OP_POPRETZ;
-                  else
-                    illegal <= '1';
-                  end if;
-                when others =>
-                  illegal <= '1';
-              end case;
-              if (instr_i(12 downto 10) = "011") then -- double moves
-                if (instr_i(6 downto 5) = "01") then -- mvsa01
-                  if (instr_i(9 downto 7) /= instr_i(4 downto 2)) then -- r1s' == r2s' is reserved
-                    illegal <= '0';
-                    instr_is_zcmp <= '1';
-                    zcmp_op <= ZCMP_OP_MVSA01;
-                  end if;
-                elsif (instr_i(6 downto 5) = "11") then -- mva01s
-                  illegal <= '0';
-                  instr_is_zcmp <= '1';
-                  zcmp_op <= ZCMP_OP_MVA01S;
-                end if;
+            if ZCMP_EN and (instr_i(12 downto 10) = "011") then -- double moves
+              if (instr_i(6 downto 5) = "11") then
+                zcmp_v := ZCMP_OP_MVA01S;
+              elsif (instr_i(6 downto 5) = "01") and (instr_i(9 downto 7) /= instr_i(4 downto 2)) then -- distinct destinations
+                zcmp_v := ZCMP_OP_MVSA01;
               end if;
-            else
-              illegal <= '1'; -- C.FSDSP would require the (unsupported) D extension
+            elsif ZCMP_EN and (instr_i(7 downto 6) /= "00") then -- push/pop: rlist < 4 is reserved
+              case instr_i(12 downto 8) is
+                when "11000" => zcmp_v := ZCMP_OP_PUSH;
+                when "11010" => zcmp_v := ZCMP_OP_POP;
+                when "11100" => zcmp_v := ZCMP_OP_POPRETZ;
+                when "11110" => zcmp_v := ZCMP_OP_POPRET;
+                when others  => null;
+              end case;
             end if;
+            illegal <= bool_to_ulogic_f(zcmp_v = ZCMP_OP_NONE);
 
           when others => -- "001": C.FLDSP / C.LQSP -> illegal
           -- --------------------------------------------------------------------------------------
@@ -456,6 +423,9 @@ begin
         end case;
 
     end case;
+
+    zcmp_op       <= zcmp_v;
+    instr_is_zcmp <= bool_to_ulogic_f(zcmp_v /= ZCMP_OP_NONE);
   end process;
 
   -- output illegal instruction in its pre-decoded 32-bit form --
