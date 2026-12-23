@@ -2,7 +2,10 @@ name: RTL regression
 
 on:
   push:
+    branches: [main, ci/regression]
     paths:
+      - 'rtl/**'
+      - 'sim/**'
       - '.github/workflows/regression.yml'
   pull_request:
     paths:
@@ -16,4 +19,4 @@ permissions:
 
 jobs:
   regression:
-    uses: kimstik/neorv32/.github/workflows/rtl-tests.yml@3cd638c9d03243de53b33a58bd2b1662ad33835e
+    uses: kimstik/neorv32/.github/workflows/rtl-tests.yml@cfb9daae201a9530a31d1f56d015f04285f5e38f
