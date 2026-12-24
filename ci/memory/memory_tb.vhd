@@ -8,6 +8,7 @@ use work.neorv32_package.all;
 entity memory_tb is
   generic (
     IMAGE_HEX  : string := "image.hex";
+    HW_ZCMP    : boolean := false;
     IWS        : natural range 0 to 3 := 0;
     DWS        : natural range 0 to 3 := 0;
     MAX_CYCLES : positive := 1000000
@@ -34,6 +35,7 @@ begin
 
   cpu: entity work.neorv32_cpu
   generic map (
+    RISCV_ISA_Zcmp   => HW_ZCMP,
     RISCV_ISA_M      => true,
     RISCV_ISA_C      => true
   )

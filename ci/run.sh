@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Run one matrix job and stop at the first failed simulation.
 set -euo pipefail
-bundle=$1 test=$2
+bundle=$1 test=$2 profile=$3
+hw=false
+if [[ $profile == zcmp ]]; then hw=true; fi
 
 simulate() {
   local image=$1 top=$2
   shift 2
-  echo "Running $image $*"
-  nvc --std=2008 --work="neorv32:$bundle/lib/neorv32" --ieee-warnings=off -e -gIMAGE_HEX="$bundle/images/$image/firmware.hex" "$@" -j "$top" -r "$top" --exit-severity=error
+  echo "Running $profile/$image $*"
+  nvc --std=2008 --work="neorv32:$bundle/lib/neorv32" --ieee-warnings=off -e -gHW_ZCMP="$hw" \
+    -gIMAGE_HEX="$bundle/images/$profile/$image/firmware.hex" "$@" -j "$top" -r "$top" --exit-severity=error
 }
 
 if [[ $test != smoke* ]]; then

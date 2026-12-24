@@ -40,8 +40,8 @@ jobs:
         run: bash runner/ci/analyze.sh target lib
       - name: Build firmware
         run: |
-          bash runner/ci/images.sh embench images
-          tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/firmware.hex
+          for profile in imc zcmp; do bash runner/ci/images.sh embench "images/$profile" "$profile"; done
+          tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/*/firmware.hex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rtl-inputs
@@ -55,6 +55,7 @@ jobs:
       matrix:
         test: [smoke, depthconv, aha-mont64, nettle-sha256, edn, crc32, nettle-aes, matmult-int, picojpeg, xgboost, ud, md5sum, qrduino, statemate, tarfind, sglib-combined, slre, nsichneu, huffbench, wikisort]
         opt: [-Os, -O3]
+        profile: [imc, zcmp]
         exclude:
           - {test: smoke, opt: -O3}
     steps:
@@ -65,4 +66,4 @@ jobs:
         run: |
           tar xf inputs.tar
           sudo dpkg -i nvc.deb
-          bash runner/ci/run.sh . '${{ matrix.test }}${{ matrix.opt }}'
+          bash runner/ci/run.sh . '${{ matrix.test }}${{ matrix.opt }}' '${{ matrix.profile }}'

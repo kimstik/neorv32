@@ -3,6 +3,7 @@
 set -euo pipefail
 src=$1 out=$2
 isa=rv32imc_zicsr_zifencei
+if [[ $3 == zcmp ]]; then isa+=_zcmp; fi
 here=$(dirname "$0")
 build() { bash "$here/build.sh" "$@"; }
 build "$out/micro" "$isa" -Os "$here/micro.S"
