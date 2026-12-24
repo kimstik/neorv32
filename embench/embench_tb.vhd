@@ -36,7 +36,8 @@ begin
     IMEM_SIZE        => 256*1024,
     DMEM_EN          => true,
     DMEM_SIZE        => 64*1024,
-    IO_GPIO_NUM      => 2
+    IO_GPIO_NUM      => 2,
+    IO_UART0_EN      => true
   )
   port map (
     clk_i  => clk,
