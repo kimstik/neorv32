@@ -1,22 +1,58 @@
-name: RTL regression
+name: 'Embench Regression'
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
+      - 'embench/**'
       - 'rtl/**'
-      - 'sim/xbus_memory.vhd'
+      - 'sw/common/**'
+      - 'sw/lib/**'
       - '.github/workflows/regression.yml'
   pull_request:
     paths:
+      - 'embench/**'
       - 'rtl/**'
-      - 'sim/xbus_memory.vhd'
+      - 'sw/common/**'
+      - 'sw/lib/**'
       - '.github/workflows/regression.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  regression:
-    uses: kimstik/neorv32/.github/workflows/rtl-tests.yml@392aec0c299f1f39ab7535a199bf1a5d10cc1298
+
+  embench:
+    runs-on: ubuntu-latest
+    name: '${{ matrix.app }} ${{ matrix.effort }}'
+    strategy:
+      fail-fast: ${{ github.event_name != 'workflow_dispatch' }} # manual runs collect all failures
+      matrix:
+        app: [aha-mont64, crc32, depthconv, edn, huffbench, matmult-int, md5sum, nettle-aes, nettle-sha256, nsichneu, picojpeg, qrduino, sglib-combined, slre, statemate, tarfind, ud, wikisort, xgboost]
+        effort: [-Os, -O3]
+
+    steps:
+
+    - name: '🧰 Repository Checkout'
+      uses: actions/checkout@v7
+
+    - name: '🧰 Embench-IoT Checkout'
+      uses: actions/checkout@v7
+      with:
+        repository: embench/embench-iot
+        ref: 09c2ed8c3b7008c95d08b038de4a3f6dc103ed70
+        path: embench/embench-iot
+
+    - name: '📦 Install xPack RISC-V GCC'
+      run: |
+        wget -q https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v15.2.0-1/xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64.tar.gz
+        mkdir $GITHUB_WORKSPACE/riscv-gcc
+        tar -xzf xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64.tar.gz -C $GITHUB_WORKSPACE/riscv-gcc
+        echo "$GITHUB_WORKSPACE/riscv-gcc/xpack-riscv-none-elf-gcc-15.2.0-1/bin" >> $GITHUB_PATH
+
+    - name: '📦 Install NVC'
+      uses: nickg/setup-nvc@v1
+      with:
+        version: 1.23.1
+
+    - name: '🚧 Compile program and run simulation'
+      run: make -C embench APP=${{ matrix.app }} EFFORT=${{ matrix.effort }} run
