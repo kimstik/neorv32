@@ -23,12 +23,13 @@ jobs:
 
   embench:
     runs-on: ubuntu-latest
-    name: '${{ matrix.app }} ${{ matrix.effort }}'
+    name: '${{ matrix.app }} ${{ matrix.effort }} ${{ matrix.march }}'
     strategy:
       fail-fast: ${{ github.event_name != 'workflow_dispatch' }} # manual runs collect all failures
       matrix:
         app: [aha-mont64, crc32, depthconv, edn, huffbench, matmult-int, md5sum, nettle-aes, nettle-sha256, nsichneu, picojpeg, qrduino, sglib-combined, slre, statemate, tarfind, ud, wikisort, xgboost]
         effort: [-Os, -O3]
+        march: [rv32imc_zicsr_zifencei, rv32imc_zcmp_zicsr_zifencei]
 
     steps:
 
@@ -55,4 +56,4 @@ jobs:
         version: 1.23.1
 
     - name: '🚧 Compile program and run simulation'
-      run: make -C embench APP=${{ matrix.app }} EFFORT=${{ matrix.effort }} run
+      run: make -C embench APP=${{ matrix.app }} EFFORT=${{ matrix.effort }} MARCH=${{ matrix.march }} run

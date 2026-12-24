@@ -25,4 +25,4 @@ include $(NEORV32_HOME)/sw/common/common.mk
 RTL = $(subst $$NEORV32_HOME,$(NEORV32_HOME),$(shell cat $(NEORV32_HOME)/rtl/file_list_core.f))
 
 run: install
-	nvc --std=2008 --work=neorv32:$(BUILD_DIR)/neorv32 -a $(RTL) embench_tb.vhd -e -j embench_tb -r
+	nvc --std=2008 --work=neorv32:$(BUILD_DIR)/neorv32 -a $(RTL) embench_tb.vhd -e -gRISCV_ISA_Zcmp=$(if $(findstring zcmp,$(MARCH)),true,false) -j embench_tb -r

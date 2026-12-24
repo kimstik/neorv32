@@ -14,6 +14,9 @@ library neorv32;
 use neorv32.neorv32_package.all;
 
 entity embench_tb is
+  generic (
+    RISCV_ISA_Zcmp : boolean := false -- additional code size reduction instructions
+  );
 end entity;
 
 architecture embench_tb_rtl of embench_tb is
@@ -32,6 +35,7 @@ begin
     BOOT_MODE_SELECT => 2, -- boot from pre-initialized IMEM
     RISCV_ISA_C      => true,
     RISCV_ISA_M      => true,
+    RISCV_ISA_Zcmp   => RISCV_ISA_Zcmp,
     IMEM_EN          => true,
     IMEM_SIZE        => 256*1024,
     DMEM_EN          => true,
