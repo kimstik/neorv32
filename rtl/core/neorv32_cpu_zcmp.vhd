@@ -150,6 +150,10 @@ begin
 
   zcmp_in_uop_seq <= zcmp_in_uop_seq_int;
 
+  -- Only the stack adjustment (push/pop), return or second move completes the instruction. --
+  frontend_bus_zcmp.zcmp_more <= '0' when (uop_state_reg = S_POPRET) or (uop_state_reg = S_ZCMP_DOUBLE_MOVE_2) or
+                                  ((uop_ctr = 15) and ((zcmp_op = ZCMP_OP_PUSH) or (zcmp_op = ZCMP_OP_POP))) else '1';
+
   uop_fsm_comb : process (uop_state_reg, zcmp_jalr_instr, zcmp_sa01_r1s, zcmp_sa01_r2s, zcmp_op, uop_ctr, fetch_restart, ipb_avail, zcmp_in_uop_seq_int, ctrl_i, zcmp_detect, zcmp_num_regs, zcmp_instr, zcmp_stack_adj_instr)
   begin
 
@@ -216,16 +220,6 @@ begin
 
         end if;
 
-        -- during the issuing of load or store instructions of a push/pop sequence, the sequence can be aborted if a trap occurs
-        -- because cm.push is often the first instruction after a branch instruction, this fsm begins to run before the frontend receives the restart signal. We abort on fetch.restart
-        if (fetch_restart = '1' or ctrl_i.cpu_trap = '1') then
-          uop_state_nxt <= S_ZCMP_ABORT;
-          zcmp_in_uop_seq_int <= '0';
-          uop_ctr_nxt_in_seq <= 0;
-          frontend_bus_zcmp.valid <= '0';
-          frontend_bus_zcmp.i32   <= (others => '0');
-        end if;
-
       when S_POPRET =>
         frontend_bus_zcmp.zcmp_atomic_tail <= '1'; -- no pending traps will be handled
         zcmp_in_uop_seq_int <= '1';
@@ -251,16 +245,6 @@ begin
         frontend_bus_zcmp.zcmp_atomic_tail <= '1';
         zcmp_in_uop_seq_int <= '1';
 
-        -- abort on previous branch
-        if (fetch_restart = '1') then
-          uop_state_nxt <= S_ZCMP_ABORT;
-          frontend_bus_zcmp.zcmp_atomic_tail <= '0';
-          zcmp_in_uop_seq_int <= '0';
-          uop_ctr_nxt_in_seq <= 0;
-          frontend_bus_zcmp.valid <= '0';
-          frontend_bus_zcmp.i32   <= (others => '0');
-        end if;
-
         case zcmp_op is
           when ZCMP_OP_MVA01S =>
             frontend_bus_zcmp.i32   <= x"000" & zcmp_sa01_r1s & zcmp_addi_instr_funct3 & "01010" & zcmp_addi_instr_opcode;
@@ -280,16 +264,6 @@ begin
       when S_ZCMP_DOUBLE_MOVE_2 =>
         frontend_bus_zcmp.zcmp_atomic_tail <= '1';
         zcmp_in_uop_seq_int <= '1';
-
-        -- abort on previous branch
-        if (fetch_restart = '1') then
-          uop_state_nxt <= S_ZCMP_ABORT;
-          frontend_bus_zcmp.zcmp_atomic_tail <= '0';
-          zcmp_in_uop_seq_int <= '0';
-          uop_ctr_nxt_in_seq <= 0;
-          frontend_bus_zcmp.valid <= '0';
-          frontend_bus_zcmp.i32   <= (others => '0');
-        end if;
 
         case zcmp_op is
           when ZCMP_OP_MVA01S =>
@@ -322,6 +296,14 @@ begin
         end if;
 
     end case;
+
+    -- A trap can cancel dispatch even with if_ready high, including entry into a return tail. --
+    if (fetch_restart = '1') or (ctrl_i.cpu_trap = '1') then
+      uop_state_nxt <= S_ZCMP_ABORT;
+      uop_ctr_nxt_in_seq <= 0;
+      zcmp_in_uop_seq_int <= '0';
+      frontend_bus_zcmp.valid <= '0';
+    end if;
   end process;
 
 end arch;

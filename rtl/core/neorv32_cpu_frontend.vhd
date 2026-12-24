@@ -247,6 +247,7 @@ begin
       frontend_bus_issue.compr <= '0';
       frontend_bus_issue.fault <= '0';
       frontend_bus_issue.zcmp_in_uop_seq  <= '0';
+      frontend_bus_issue.zcmp_more        <= '0';
       frontend_bus_issue.zcmp_atomic_tail <= '0';
 
       case issue_state_reg is
@@ -370,6 +371,7 @@ begin
     frontend_o.fault <= ipb_rdata(0)(16);
     frontend_o.zcmp_in_uop_seq  <= '0';
     frontend_o.zcmp_start       <= '0';
+    frontend_o.zcmp_more        <= '0';
     frontend_o.zcmp_atomic_tail <= '0';
   end generate;
 
