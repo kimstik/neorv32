@@ -1,8 +1,5 @@
 name: Zcmp synthesis
 on:
-  push:
-    branches: [zcmp/research]
-    paths: ['research/synth/**', 'research/revisions.json', '.github/workflows/zcmp-synth.yml']
   workflow_dispatch:
 permissions:
   contents: read

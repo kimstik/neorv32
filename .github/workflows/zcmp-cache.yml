@@ -1,8 +1,5 @@
 name: Zcmp cache
 on:
-  push:
-    branches: [zcmp/research]
-    paths: ['.github/workflows/zcmp-cache.yml', 'research/cache/**', 'research/revisions.json']
   workflow_dispatch:
 permissions:
   contents: read

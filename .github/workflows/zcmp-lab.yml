@@ -1,8 +1,5 @@
 name: Zcmp lab
 on:
-  push:
-    branches: [zcmp/research]
-    paths: ['.github/workflows/zcmp-lab.yml', 'research/**', '!research/synth/**', '!research/act/**', '!research/cache/**']
   workflow_dispatch:
     inputs:
       profile:

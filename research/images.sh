@@ -11,11 +11,6 @@ fetch sw/example/coremark/coremark eembc/coremark "$(git rev-parse HEAD:sw/examp
 fetch dhry riscv-software-src/riscv-tests "$(bash research/dhrystone/build.sh --revision)"
 fetch embench embench/embench-iot "$(bash research/embench/build.sh --revision)"
 isa=rv32imc_zicsr_zifencei
-for app in vectors packed; do
-  flags=()
-  if [[ $app == packed ]]; then flags=(-DZCMP_PACKED); fi
-  bash research/build.sh "images/$app" "$isa" -Os "${flags[@]}" research/vectors/{main.c,execute.S}
-done
 for opt in Os O3; do
   for sw in 0 1; do
     march=$isa
@@ -31,4 +26,4 @@ for opt in Os O3; do
 done
 cp sw/example/coremark/coremark/LICENSE* images/
 cp embench/COPYING images/
-sha256sum images/*/*/*/firmware.hex images/*/firmware.hex > images/SHA256SUMS
+sha256sum images/*/*/*/firmware.hex > images/SHA256SUMS

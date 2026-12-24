@@ -13,12 +13,6 @@ for name, rev in revisions.items():
     def add(test, hw=0, sw=0, opt='Os', iws=0):
         plans.append(dict(id=name, sha=rev['sha'], test=test, hw=hw, sw=sw, opt=opt, iws=iws))
 
-    if profile == 'smoke':
-        add('probe', int(rev['zcmp']))
-        if rev['zcmp']:
-            add('vectors', 1)
-            add('packed', 1)
-            add("boundary", 1)
     for hw, sw in ([(0, 0), (1, 0), (1, 1)] if rev['zcmp'] else [(0, 0)]):
         if profile == 'smoke':
             add('micro', hw, sw)

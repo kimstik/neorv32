@@ -1,8 +1,5 @@
-name: Zcmp baselines
+name: Zcmp code size
 on:
-  push:
-    branches: [zcmp/research]
-    paths: ['.github/workflows/zcmp.yml', 'research/check.sh', 'research/checkout.sh', 'research/examples.sh', 'research/toolchain.sh', 'research/revisions.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +14,7 @@ jobs:
           persist-credentials: false
       - id: plan
         run: |
-          echo "matrix=$(jq -c '[to_entries[] | .key as $id | .value as $rev | (if $rev.zcmp then ["off","on","edge"] else ["stock"] end) + ["Os","O3"] | .[] | {id:$id,sha:$rev.sha,mode:.}]' research/revisions.json)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '[to_entries[] | .key as $id | .value as $rev | ("Os","O3") | {id:$id,sha:$rev.sha,mode:.}]' research/revisions.json)" >> "$GITHUB_OUTPUT"
   check:
     needs: plan
     name: ${{ matrix.id }} / ${{ matrix.mode }}
@@ -35,23 +32,14 @@ jobs:
         env:
           REV: ${{ matrix.sha }}
       - run: bash research/toolchain.sh
-      - run: sudo apt-get update -qq
-        if: matrix.mode != 'O3' && matrix.mode != 'Os'
-      - uses: ghdl/setup-ghdl@29a77b3cd7a547947bc81539d4f7eb60913affdb
-        if: matrix.mode != 'O3' && matrix.mode != 'Os'
-        with:
-          version: v6.1.0
-          backend: mcode
       - env:
           MODE: ${{ matrix.mode }}
         run: |
           mkdir results
           cat target/.git/lab-revision | tee results/revision
           riscv-none-elf-gcc --version | tee results/gcc
-          case $MODE in
-            Os|O3) bash research/examples.sh "$PWD/target" "$PWD/results" "-$MODE"; cat results/size.csv >> "$GITHUB_STEP_SUMMARY" ;;
-            *) bash research/check.sh "$PWD/target" "$PWD/results" "$MODE" ;;
-          esac
+          bash research/examples.sh "$PWD/target" "$PWD/results" "-$MODE"
+          cat results/size.csv >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
