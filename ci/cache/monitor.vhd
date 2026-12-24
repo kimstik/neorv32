@@ -7,7 +7,6 @@ use work.neorv32_package.all;
 entity cache_tb is
   generic (
     IMAGE_HEX  : string;
-    HW_ZCMP    : boolean := false;
     ICACHE     : boolean := false;
     DCACHE     : boolean := false;
     MAX_CYCLES : positive := 100000
@@ -39,9 +38,6 @@ begin
     BOOT_ADDR_CUSTOM  => x"00000000",
     RISCV_ISA_M       => true,
     RISCV_ISA_C       => true,
-`if HAS_ZCMP = "1" then
-    RISCV_ISA_Zcmp    => HW_ZCMP,
-`end if
     IMEM_EN           => false,
     DMEM_EN           => true,
     DMEM_SIZE         => 65536,

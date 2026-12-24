@@ -7,8 +7,6 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    outputs:
-      profiles: ${{ steps.analyze.outputs.profiles }}
     steps:
       - name: Check out the design under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -39,14 +37,11 @@ jobs:
           tar xzf gcc.tar.gz
           echo "$PWD/xpack-riscv-none-elf-gcc-15.2.0-1/bin" >> "$GITHUB_PATH"
       - name: Analyze design and test benches
-        id: analyze
-        run: |
-          bash runner/ci/analyze.sh target lib
-          echo "profiles=$(<lib/profiles)" >> "$GITHUB_OUTPUT"
+        run: bash runner/ci/analyze.sh target lib
       - name: Build firmware
         run: |
-          for profile in $(jq -r '.[]' lib/profiles); do bash runner/ci/images.sh embench "images/$profile" "$profile"; done
-          tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/*/firmware.hex
+          bash runner/ci/images.sh embench images
+          tar cf inputs.tar nvc.deb runner/ci/run.sh lib images/*/firmware.hex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rtl-inputs
@@ -60,7 +55,6 @@ jobs:
       matrix:
         test: [smoke, depthconv, aha-mont64, nettle-sha256, edn, crc32, nettle-aes, matmult-int, picojpeg, xgboost, ud, md5sum, qrduino, statemate, tarfind, sglib-combined, slre, nsichneu, huffbench, wikisort]
         opt: [-Os, -O3]
-        profile: ${{ fromJSON(needs.prepare.outputs.profiles) }}
         exclude:
           - {test: smoke, opt: -O3}
     steps:
@@ -71,4 +65,4 @@ jobs:
         run: |
           tar xf inputs.tar
           sudo dpkg -i nvc.deb
-          bash runner/ci/run.sh . '${{ matrix.test }}${{ matrix.opt }}' '${{ matrix.profile }}'
+          bash runner/ci/run.sh . '${{ matrix.test }}${{ matrix.opt }}'

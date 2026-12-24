@@ -3,10 +3,8 @@
 set -euo pipefail
 src=$1 out=$2
 isa=rv32imc_zicsr_zifencei
-if [[ $3 == zcmp ]]; then isa+=_zcmp; fi
 here=$(dirname "$0")
 build() { bash "$here/build.sh" "$@"; }
-build "$out/branch" rv32im_zicsr_zifencei -Os "$here/branch.S"
 build "$out/micro" "$isa" -Os "$here/micro.S"
 build "$out/cache" "$isa" -Os "$here/micro.S" "$here/cache/repeat.S" -Wl,--wrap=main
 for dir in "$src"/src/*; do
