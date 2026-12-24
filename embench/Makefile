@@ -7,9 +7,9 @@ EMBENCH ?= embench-iot
 # CPU ISA
 MARCH ?= rv32imc_zicsr_zifencei
 
-APP_SRC = main.c $(EMBENCH)/support/beebsc.c $(wildcard $(EMBENCH)/src/$(APP)/*.c $(APP).c)
+APP_SRC = main.c $(EMBENCH)/support/beebsc.c $(wildcard $(EMBENCH)/src/$(APP)/*.c $(APP)/*.[cS])
 APP_INC = -I $(EMBENCH)/support
-USER_FLAGS += -std=gnu17 -DGLOBAL_SCALE_FACTOR=1
+USER_FLAGS += -std=gnu17 -DGLOBAL_SCALE_FACTOR=1 -DUART0_SIM_MODE
 
 # Processor memory sizes, see embench_tb.vhd
 USER_FLAGS += -Wl,--defsym,__neorv32_rom_size=256k -Wl,--defsym,__neorv32_ram_size=64k
