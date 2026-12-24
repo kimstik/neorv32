@@ -7,7 +7,7 @@ EMBENCH ?= embench-iot
 # CPU ISA
 MARCH ?= rv32imc_zicsr_zifencei
 
-APP_SRC = main.c $(EMBENCH)/support/beebsc.c $(wildcard $(EMBENCH)/src/$(APP)/*.c)
+APP_SRC = main.c $(EMBENCH)/support/beebsc.c $(wildcard $(EMBENCH)/src/$(APP)/*.c $(APP)/*.[cS])
 APP_INC = -I $(EMBENCH)/support
 USER_FLAGS += -std=gnu17 -DGLOBAL_SCALE_FACTOR=1 -DUART0_SIM_MODE
 
