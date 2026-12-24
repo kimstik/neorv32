@@ -9,6 +9,7 @@ entity memory_tb is
   generic (
     IMAGE_HEX  : string := "image.hex";
     HW_ZCMP    : boolean := false;
+    MEASURE    : boolean := true;
     IWS        : natural range 0 to 3 := 0;
     DWS        : natural range 0 to 3 := 0;
     MAX_CYCLES : positive := 1000000
@@ -151,11 +152,11 @@ begin
         elsif d.rw = '1' and d.ben = "1111" and not is_x(d.data) then
           case d.addr is
             when x"f0000000" =>
-              if d.data = x"00000000" and (measuring or not measured) then done("bad_measurement_count"); end if;
+              if d.data = x"00000000" and (measuring or measured /= MEASURE) then done("bad_measurement_count"); end if;
               done(integer'image(to_integer(signed(d.data))));
             when x"f0000004" =>
               -- Count completions after start through stop, excluding both marker stores.
-              if d.data = x"00000001" and not measuring and not measured then
+              if d.data = x"00000001" and MEASURE and not measuring and not measured then
                 start := total;
                 measuring := true;
               elsif d.data = x"00000000" and measuring then

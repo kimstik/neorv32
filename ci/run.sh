@@ -17,6 +17,7 @@ if [[ $test != smoke* ]]; then
   simulate "$test" memory_tb -gMAX_CYCLES=150000000
   exit
 fi
+simulate branch memory_tb -gMEASURE=false
 for i in {0..3}; do
   for d in {0..3}; do simulate micro memory_tb -gIWS="$i" -gDWS="$d"; done
 done
