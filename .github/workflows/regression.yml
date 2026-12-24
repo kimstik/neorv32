@@ -19,4 +19,4 @@ permissions:
 
 jobs:
   regression:
-    uses: kimstik/neorv32/.github/workflows/rtl-tests.yml@14e7398c03201893ce437b424a6c7516716b9108
+    uses: kimstik/neorv32/.github/workflows/rtl-tests.yml@aa433d890e73873c502b5535afbc1c3d2cb7b531
