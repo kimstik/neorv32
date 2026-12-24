@@ -1,22 +1,13 @@
-#include "lab.h"
 #include "support.h"
-#include <string.h>
 
-// Several upstream verifiers compare entire output arrays.
-int memcmp(const void *a, const void *b, size_t n) {
-  const unsigned char *x = a, *y = b;
-  for (size_t i = 0; i < n; ++i) {
-    if (x[i] != y[i]) return x[i] - y[i];
-  }
-  return 0;
-}
+#define MMIO(offset) (*(volatile unsigned *)(0xf0000000 + (offset)))
 
 int main(void) {
   initialise_benchmark();
-  lab_start();
+  MMIO(4) = 1;
   int result = benchmark();
-  lab_stop();
-  lab_word(result);
+  MMIO(4) = 0;
+  MMIO(8) = result;
 #ifdef XGBOOST
   // The upstream threshold truncates to zero at GSF=1. Check the exact number of correct predictions.
   if (result != 126) return 1;

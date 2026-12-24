@@ -36,15 +36,11 @@ begin
 
   cpu: entity work.neorv32_cpu
   generic map (
-    RISCV_ISA_M      => true,
-    RISCV_ISA_C      => true,
 `if HAS_ZCMP = "1" then
     RISCV_ISA_Zcmp   => HW_ZCMP,
 `end if
-    RISCV_ISA_Zicntr => true,
-    RISCV_ISA_Zihpm  => true,
-    HPM_NUM_CNTS     => 8,
-    HPM_CNT_WIDTH    => 64
+    RISCV_ISA_M      => true,
+    RISCV_ISA_C      => true
   )
   port map (
     clk_i      => clk,
@@ -55,13 +51,9 @@ begin
     mti_i      => '0',
     firq_i     => (others => '0'),
     dbi_i      => '0',
-`if HAS_FENCED = "1" then
     fenced_i   => '1',
-`end if
-`if HAS_MISS = "1" then
     ic_miss_i  => '0',
     dc_miss_i  => '0',
-`end if
     ibus_req_o => ireq,
     ibus_rsp_i => irsp,
     dbus_req_o => dreq,

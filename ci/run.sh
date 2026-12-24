@@ -1,51 +1,26 @@
 #!/usr/bin/env bash
-# Each matrix job owns its NVC library and runs one firmware profile.
+# Run one matrix job and stop at the first failed simulation.
 set -euo pipefail
-bundle=$1 group=$2 profile=$3
-lib=$bundle/lib
-images=$bundle/images/$profile
-out=$bundle/logs/$profile
-mkdir -p "$out"
-case $profile in
-  imc)  hw=false ;;
-  zcmp)
-    if [[ $(<"$lib/profiles") != *'"zcmp"'* ]]; then echo "Zcmp not supported by this target" >&2; exit 1; fi
-    hw=true ;;
-  *) echo "Unknown profile: $profile" >&2; exit 1 ;;
-esac
-failed=0
+bundle=$1 test=$2 profile=$3
+hw=false
+if [[ $profile == zcmp ]]; then hw=true; fi
 
 simulate() {
-  local name=$1 top=$2 log=$out/$1.log
+  local image=$1 top=$2
   shift 2
-  echo "Running $name"
-  if nvc --std=2008 --work="neorv32:$lib/neorv32" --ieee-warnings=off -e -gHW_ZCMP="$hw" "$@" -j "$top" -r "$top" --exit-severity=error > "$log" 2>&1 &&
-     grep -q 'RESULT exit=0 ' "$log"; then
-    grep -E 'MEASURE |RESULT ' "$log"
-  else
-    tail -25 "$log"
-    echo "::error::$profile/$name failed"
-    failed=1
-  fi
+  echo "Running $profile/$image $*"
+  nvc --std=2008 --work="neorv32:$bundle/lib/neorv32" --ieee-warnings=off -e -gHW_ZCMP="$hw" \
+    -gIMAGE_HEX="$bundle/images/$profile/$image/firmware.hex" "$@" -j "$top" -r "$top" --exit-severity=error
 }
 
-cpu() {
-  simulate "$1-$2-$3" memory_tb -gIMAGE_HEX="$images/$1/firmware.hex" -gIWS="$2" -gDWS="$3" -gMAX_CYCLES="$4" -gMEASURE="${5:-true}"
-}
-
-case $group in
-  ports)
-    cpu branch 0 0 1000 false
-    for i in {0..3}; do
-      for d in {0..3}; do cpu micro "$i" "$d" 20000; done
-    done ;;
-  cache)
-    for mode in off i id; do
-      ic=false dc=false
-      if [[ $mode != off ]]; then ic=true; fi
-      if [[ $mode == id ]]; then dc=true; fi
-      simulate "$mode" cache_tb -gIMAGE_HEX="$images/cache/firmware.hex" -gICACHE="$ic" -gDCACHE="$dc"
-    done ;;
-  *) cpu "$group" 0 0 150000000 ;;
-esac
-exit "$failed"
+if [[ $test != smoke* ]]; then
+  simulate "$test" memory_tb -gMAX_CYCLES=150000000
+  exit
+fi
+simulate branch memory_tb -gMEASURE=false
+for i in {0..3}; do
+  for d in {0..3}; do simulate micro memory_tb -gIWS="$i" -gDWS="$d"; done
+done
+simulate cache cache_tb
+simulate cache cache_tb -gICACHE=true
+simulate cache cache_tb -gICACHE=true -gDCACHE=true
