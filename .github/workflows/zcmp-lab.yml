@@ -17,7 +17,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
@@ -28,7 +28,7 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - run: bash research/toolchain.sh
       - run: bash research/images.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware
           path: images
@@ -42,13 +42,13 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: bash research/checkout.sh "$REV"
         env:
           REV: ${{ matrix.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: firmware
           path: images
@@ -69,7 +69,7 @@ jobs:
           OPT: ${{ matrix.opt }}
           IWS: ${{ matrix.iws }}
         run: python3 research/run.py "$ID" "$TEST" "$HW" "$SW" "$OPT" "$IWS"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: lab-${{ matrix.id }}-${{ matrix.test }}-${{ matrix.hw }}${{ matrix.sw }}-${{ matrix.opt }}-${{ matrix.iws }}
@@ -82,14 +82,14 @@ jobs:
     if: always() && needs.run.result != 'skipped'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: lab-*
       - shell: bash
         run: |
           awk 'NR==1 || FNR>1' lab-*/measure.csv > measure.csv
           wc -l measure.csv >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: measurements
           path: measure.csv

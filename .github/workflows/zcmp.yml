@@ -12,7 +12,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
@@ -28,7 +28,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: bash research/checkout.sh "$REV"
@@ -52,7 +52,7 @@ jobs:
             Os|O3) bash research/examples.sh "$PWD/target" "$PWD/results" "-$MODE"; cat results/size.csv >> "$GITHUB_STEP_SUMMARY" ;;
             *) bash research/check.sh "$PWD/target" "$PWD/results" "$MODE" ;;
           esac
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: baseline-${{ matrix.id }}-${{ matrix.mode }}
