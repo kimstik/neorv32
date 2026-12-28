@@ -25,6 +25,10 @@
 .global zcmp_slots
 zcmp_slots: slots c.nop
 
+// The next Zcmp instruction directly follows the jump and must not be executed.
+.global zcmp_packed
+zcmp_packed: slots
+
 // Same layout as the register image in zcmp.c. Load SP last.
 .macro image op, base
     .set off, 0

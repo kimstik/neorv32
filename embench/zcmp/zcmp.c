@@ -7,7 +7,7 @@ enum { PUSH, POP, POPRETZ, POPRET, MVSA01, MVA01S };
 enum { RA, S0, A0 = S0 + 12, A1, SP, PATH, CAUSE, EPC, WORDS };
 enum { FALLTHROUGH, RETURN, STALE, TRAP };
 
-extern const uint16_t zcmp_slots[6 * 64][3];
+extern const uint16_t zcmp_slots[6 * 64][3], zcmp_packed[6 * 64][2];
 extern void zcmp_stale(void), zcmp_return(void);
 extern void execute(const void *slot, uint32_t *image);
 
@@ -87,6 +87,8 @@ void initialise_benchmark(void) {}
 int benchmark(void) {
   for (unsigned slot = 0; slot < 6 * 64; ++slot) {
     unsigned error = check(zcmp_slots[slot], slot);
+    if (!error)
+      error = check(zcmp_packed[slot], slot);
     if (error)
       return ((slot + 1) << 8) | error;
   }

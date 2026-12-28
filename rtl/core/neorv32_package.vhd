@@ -848,7 +848,8 @@ package neorv32_package is
     fault            : std_ulogic;                     -- instruction-fetch error
     zcmp_in_uop_seq  : std_ulogic;                     -- zcmp micro-op sequence running
     zcmp_start       : std_ulogic;                     -- zcmp micro-op sequence is starting next cycle
-    zcmp_atomic_tail : std_ulogic;                     -- zcmp micro-op sequence is in atomic tail section (no traps allowed)
+    zcmp_more        : std_ulogic;                     -- more micro-ops follow this one
+    zcmp_atomic_tail : std_ulogic;                     -- defer interrupts during atomic tail
   end record;
 
   -- ALU Function Codes ---------------------------------------------------------------------

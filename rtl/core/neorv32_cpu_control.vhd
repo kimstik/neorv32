@@ -108,6 +108,7 @@ architecture neorv32_cpu_control_rtl of neorv32_cpu_control is
     ir    : std_ulogic_vector(31 downto 0); -- instruction word being executed right now
     irc   : std_ulogic_vector(15 downto 0); -- original 16-bit format of "ir"
     ci    : std_ulogic;                     -- current instruction is decompressed instruction
+    more  : std_ulogic;                     -- non-final Zcmp micro-op
     pc    : std_ulogic_vector(31 downto 0); -- current PC (current instruction)
     pc2   : std_ulogic_vector(31 downto 0); -- next PC (next linear instruction)
     fence : std_ulogic;                     -- memory fence operation completed
@@ -251,8 +252,7 @@ architecture neorv32_cpu_control_rtl of neorv32_cpu_control is
   -- Zcmp PC-hold interface (driven by generate blocks below) --
   signal zcmp_dispatch_pc  : std_ulogic_vector(31 downto 0); -- PC for S_DISPATCH
   signal zcmp_execute_pc2  : std_ulogic_vector(31 downto 0); -- next-PC for S_EXECUTE
-  signal zcmp_trap_gate    : std_ulogic;                     -- '1' = suppress traps
-  signal zcmp_ir_count_en  : std_ulogic;                     -- '1' = count as retired
+  signal zcmp_trap_gate    : std_ulogic;                     -- defer asynchronous traps
   signal zcmp_dispatch_ack : std_ulogic;                     -- valid instruction dispatched
 
 begin
@@ -286,6 +286,7 @@ begin
       exec.ir    <= (others => '0');
       exec.irc   <= (others => '0');
       exec.ci    <= '0';
+      exec.more  <= '0';
       exec.pc    <= BOOT_ADDR(31 downto 2) & "00"; -- 32-bit-aligned boot address
       exec.pc2   <= BOOT_ADDR(31 downto 2) & "00";
       fenced     <= '1';
@@ -386,11 +387,12 @@ begin
           ctrl_nxt.alu_imm <= x"00000004";
         end if;
         -- dispatch instruction --
-        if ((trap_pend = '1') or (exc_fire = '1')) and (zcmp_trap_gate = '0') then -- pending trap or pending exception (fast)
+        if (exc_fire = '1') or ((trap_pend = '1') and (zcmp_trap_gate = '0')) then -- synchronous exceptions always take priority
           exec_nxt.state <= S_TRAP_ENTER;
-        elsif (frontend_i.valid = '1') and (hwtrig_i = '0') then -- new instruction word available and no pending HW trigger
+        elsif (frontend_i.valid = '1') and ((hwtrig_i = '0') or (zcmp_trap_gate = '1')) then -- defer triggers until the final micro-op
           instr_be       <= frontend_i.fault; -- access fault during instruction fetch
           exec_nxt.ci    <= frontend_i.compr; -- this is a decompressed instruction
+          exec_nxt.more  <= frontend_i.zcmp_more;
           exec_nxt.ir    <= frontend_i.i32; -- actual instruction word
           exec_nxt.irc   <= frontend_i.i16; -- original instruction word
           exec_nxt.pc    <= zcmp_dispatch_pc; -- Zcmp generate block selects held or normal PC
@@ -413,6 +415,7 @@ begin
         else -- M-mode trap: direct mode
           exec_nxt.pc2 <= csr.mtvec(31 downto 2) & "00"; -- PC = mtvec
         end if;
+        exec_nxt.more  <= '0'; -- abandon any interrupted sequence
         trap_enter     <= '1';
         exec_nxt.state <= S_RESTART; -- restart instruction fetch
 
@@ -664,7 +667,7 @@ begin
   -- Counter Events -------------------------------------------------------------------------
   -- -------------------------------------------------------------------------------------------
   cnt_event(cnt_event_cy_c)       <= '0' when (exec.state = S_SLEEP)                                     else '1'; -- active cycle
-  cnt_event(cnt_event_ir_c)       <= '1' when (retired = '1') and (zcmp_ir_count_en = '1')               else '0'; -- retired instr.
+  cnt_event(cnt_event_ir_c)       <= '1' when (retired = '1')                                            else '0'; -- retired instr.
   cnt_event(cnt_event_ci_c)       <= '1' when (retired = '1') and (exec.ci = '1')                        else '0'; -- retired compressed instr.
   cnt_event(cnt_event_wait_dis_c) <= '1' when (exec.state = S_DISPATCH) and (frontend_i.valid = '0')     else '0'; -- instruction dispatch wait
   cnt_event(cnt_event_wait_alu_c) <= '1' when (exec.state = S_ALU_WAIT)                                  else '0'; -- multi-cycle ALU wait
@@ -694,7 +697,7 @@ begin
       if (retire_done = '1') then -- instruction completed
         retire_start <= '0';
       elsif (exec.state = S_EXECUTE) and (dmode.run = '0') then -- instruction started
-        retire_start <= '1';
+        retire_start <= not exec.more; -- track only the final micro-op
       end if;
     end if;
   end process;
@@ -745,12 +748,8 @@ begin
     zcmp_execute_pc2 <= zcmp_pc_r when (frontend_i.zcmp_in_uop_seq = '1')
                         else alu_add_i(31 downto 1) & '0';
 
-    -- trap gate: suppress traps during atomic tail of zcmp sequence --
-    zcmp_trap_gate <= frontend_i.zcmp_atomic_tail;
-
-    -- retired instruction count: count only non-uop instructions, or the first uop (start) --
-    zcmp_ir_count_en <= '1' when (frontend_i.zcmp_in_uop_seq = '0') or (frontend_i.zcmp_start = '1')
-                        else '0';
+    -- Finish atomic tails and instructions with a matching after-execute trigger before taking interrupts. --
+    zcmp_trap_gate <= exec.more and (frontend_i.zcmp_atomic_tail or hwtrig_i);
 
   end generate zcmp_pchold_enabled;
 
@@ -759,7 +758,6 @@ begin
     zcmp_dispatch_pc <= exec.pc2(31 downto 1) & '0';
     zcmp_execute_pc2 <= alu_add_i(31 downto 1) & '0';
     zcmp_trap_gate   <= '0';
-    zcmp_ir_count_en <= '1';
   end generate zcmp_pchold_disabled;
 
   -- ****************************************************************************************************************************
@@ -1213,8 +1211,10 @@ begin
       end if;
     end process;
     -- debug mode entry triggers --
-    dmode.step   <= (csr.dcsr_step and (not dmode.run)) when (exec.state = S_EXECUTE) else '0'; -- single-step mode
-    dmode.hwtrig <= hwtrig_i and (not dmode.run); -- enter debug-mode by HW trigger module
+    -- Step once per instruction. If an earlier micro-op faults, stop at the trap vector. --
+    dmode.step   <= (csr.dcsr_step and (not dmode.run)) when ((exec.state = S_EXECUTE) and (exec.more = '0')) or
+                    ((trap_enter = '1') and (exec.more = '1')) else '0';
+    dmode.hwtrig <= hwtrig_i and (not dmode.run) and (not exec.more); -- trigger stays asserted until debug entry
     dmode.ebreak <= ebreak and (dmode.run or ((    csr.prv_level) and csr.dcsr_ebreakm) or -- debug on M-ebreak
                                              ((not csr.prv_level) and csr.dcsr_ebreaku));  -- debug on U-ebreak
   end generate;
