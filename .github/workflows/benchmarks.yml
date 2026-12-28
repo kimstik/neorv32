@@ -95,6 +95,8 @@ jobs:
       - if: matrix.kind == 'size'
         run: bash "$BENCH/toolchain.sh"
       - if: matrix.kind == 'cache'
+        run: sudo apt-get update -qq
+      - if: matrix.kind == 'cache'
         uses: ghdl/setup-ghdl@29a77b3cd7a547947bc81539d4f7eb60913affdb
         with:
           version: ${{ env.GHDL }}
