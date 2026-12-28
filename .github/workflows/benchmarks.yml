@@ -1,0 +1,155 @@
+name: CPU benchmarks
+on:
+  pull_request:
+    paths: &inputs ['rtl/**', 'sim/**', 'sw/**', '.github/benchmarks/**', '.github/workflows/benchmarks.yml']
+  push:
+    branches: [main, zcmp/perf]
+    paths: *inputs
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [overview, smoke, grid, embench-Os, embench-O3, cache, size, synth]
+        default: overview
+      base:
+        description: Base commit SHA (default branch if empty)
+      head:
+        description: Head commit SHA (selected ref if empty)
+
+permissions:
+  contents: read
+
+env:
+  BENCH: .github/benchmarks
+  CAD: '2026-05-01'
+  GHDL: v6.1.0
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.schedule.outputs.matrix }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Identify distinct measurements
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || inputs.head || github.sha }}
+          PROFILE: ${{ inputs.profile || 'overview' }}
+        run: python3 "$BENCH/plan.py" "$PROFILE"
+      - run: npm install --prefix "$BENCH" --ignore-scripts --no-audit --no-fund --no-save @actions/cache@6.3.0
+        continue-on-error: true
+      - uses: ./.github/benchmarks
+      - id: schedule
+        run: python3 "$BENCH/plan.py"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-reused
+          path: data
+      - if: steps.schedule.outputs.firmware != '0'
+        run: bash "$BENCH/toolchain.sh"
+      - if: steps.schedule.outputs.firmware != '0'
+        run: |
+          bash "$BENCH/images.sh"
+          mv images inputs/
+      - if: steps.schedule.outputs.matrix != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: inputs
+          path: inputs
+
+  measure:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04
+    name: ${{ matrix.name }} / ${{ matrix.test }} / ${{ matrix.mode }} / ${{ matrix.opt }} / ${{ matrix.iws }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      KEY: ${{ matrix.key }}
+      KIND: ${{ matrix.kind }}
+      TEST: ${{ matrix.test }}
+      MODE: ${{ matrix.mode }}
+      OPT: ${{ matrix.opt }}
+      IWS: ${{ matrix.iws }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: inputs
+      - env:
+          NAME: ${{ matrix.name }}
+          REVISION: ${{ matrix.sha }}
+        run: |
+          mkdir target results
+          tar xzf "targets/$NAME.tar.gz" -C target
+          echo "$REVISION" > target/revision
+          if test -f images/SHA256SUMS; then sha256sum --quiet -c images/SHA256SUMS; fi
+      - if: matrix.kind == 'memory'
+        run: bash "$BENCH/memory/nvc.sh"
+      - if: matrix.kind == 'size'
+        run: bash "$BENCH/toolchain.sh"
+      - if: matrix.kind == 'cache'
+        uses: ghdl/setup-ghdl@29a77b3cd7a547947bc81539d4f7eb60913affdb
+        with:
+          version: ${{ env.GHDL }}
+          backend: mcode
+      - if: matrix.kind == 'synth'
+        uses: YosysHQ/setup-oss-cad-suite@c7845bc0d335c8076aa22047e85972caa8a916df
+        with:
+          version: ${{ env.CAD }}
+          github-token: ${{ github.token }}
+      - name: Measure
+        env:
+          ROWS: ${{ matrix.rows }}
+        run: |
+          case $KIND in
+            memory) SIM=nvc python3 "$BENCH/memory/run.py" "$TEST" "${MODE:0:1}" "${MODE:1}" "$OPT" "$IWS"; csv=measure ;;
+            cache)  bash "$BENCH/cache/measure.sh" "${MODE:0:1}" "${MODE:1}"; csv=cache ;;
+            size)   bash "$BENCH/examples.sh" "$PWD/target" "$PWD/results" "-$OPT"; csv=size ;;
+            synth)  bash "$BENCH/synth/run.sh" target results "$MODE" "$TEST"; csv=synth ;;
+          esac
+          test "$(wc -l < "results/$csv.csv")" -eq "$((ROWS + 1))"
+          mkdir -p "data/$KEY"
+          cp results/*.csv "data/$KEY/"
+          touch "data/$KEY/complete"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ matrix.key }}
+          path: data/${{ matrix.key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: results-${{ matrix.key }}
+          path: data
+          if-no-files-found: error
+      - if: failure() || matrix.kind == 'synth'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: logs-${{ matrix.key }}
+          path: |
+            results/*.csv
+            results/*.log
+            results/route-*.json
+
+  report:
+    needs: [plan, measure]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: data
+      - run: python3 "$BENCH/report.py" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: benchmarks
+          path: report

@@ -1,0 +1,5 @@
+name: Restore benchmark results
+description: Restore exact matches before scheduling measurements
+runs:
+  using: node24
+  main: restore.mjs
